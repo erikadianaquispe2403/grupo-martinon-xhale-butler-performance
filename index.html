@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XHALE | Butler Performance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#20333c;font:14px system-ui,Segoe UI,sans-serif}
+header{background:#18333d;color:white;padding:20px 5%;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header h1{margin:0;font-size:23px;letter-spacing:1px}small,.muted{color:#667983}header small{color:#b8cbd1}header label{color:#dbe7ea}header input,header button{color:#20333c}
+main{max-width:1450px;margin:auto;padding:22px}nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+button,input,select,textarea{font:inherit;padding:9px 12px;border:1px solid #cbd6da;border-radius:7px;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}button.primary,button.active{background:#176b66;color:white;border-color:#176b66}button:hover{filter:brightness(.96)}
+button.link{border:0;background:none;padding:0;color:#176b66;text-decoration:underline}
+.panel,.metric{background:white;border:1px solid #dce4e7;border-radius:12px;padding:18px;margin-bottom:16px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.metric{margin:0}
+.metric b{display:block;font-size:28px;margin:7px 0}.green{color:#08784b}.yellow{color:#946400}.red{color:#b82e3b}
+.pill{display:inline-block;padding:3px 8px;border-radius:5px;font-weight:650;font-size:12.5px}.pill.green{background:#dcf5e7}.pill.yellow{background:#fff0bd}.pill.red{background:#ffe1e4}.pill.grey{background:#e9eef0;color:#526971}.pill.blue{background:#dcecff;color:#1d4f86}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid #e6ecee;vertical-align:top}
+th{background:#edf3f4;font-size:12px;color:#526971;position:sticky;top:0}td.wrap{white-space:normal;min-width:290px;max-width:560px;line-height:1.5}
+h2{font-size:19px;margin:0 0 12px}h3{font-size:15px;margin:18px 0 8px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row h2{margin:0;flex:1}
+.bar{height:8px;background:#e7edef;border-radius:5px;overflow:hidden;min-width:75px;margin-top:4px}.bar i{display:block;height:100%;background:#228879}
+.notice{background:#fff8e6;padding:12px;border-left:4px solid #d5aa45;margin-bottom:16px;line-height:1.5}.notice.blue{background:#eef6ff;border-color:#4d87c7}
+details{white-space:normal}summary{cursor:pointer;color:#176b66}textarea{width:100%;min-height:60px}footer{padding:12px 22px;color:#667983}
+#status{white-space:pre-wrap}input[type=number]{width:85px}a{color:#176b66}mark{background:#fff0bd;padding:0 2px;border-radius:3px}
+.badge{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:10px;background:#b82e3b;color:white;font-size:11px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.ctx{background:#f6f9fa;border:1px solid #e3eaec;border-radius:8px;padding:10px;max-height:260px;overflow:auto;line-height:1.5;margin:10px 0}
+#login{position:fixed;inset:0;background:#18333d;display:flex;align-items:center;justify-content:center;z-index:50}
+#login .box{background:white;border-radius:14px;padding:28px;width:min(380px,92vw);text-align:center}#login input{font-size:22px;text-align:center;letter-spacing:6px;width:100%;margin:14px 0}
+.sync{font-size:12px;color:#b8cbd1}.sync b{color:white}.only-admin{}body.carga .only-admin{display:none!important}
+.loadinfo{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:13px}.loadinfo span{background:#f3f7f8;border-radius:7px;padding:6px 10px}
+@media(max-width:600px){main{padding:12px}header{padding:15px}.panel{padding:12px}}
+</style>
+<div id="login"><div class="box"><h2 style="margin:0 0 4px">XHALE · Butler Performance</h2><small>BREPC — Breathless Punta Cana</small>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><button class="primary" id="enter" style="width:100%">Entrar</button><p id="loginMsg" class="muted" style="min-height:20px"></p></div></div>
+<header>
+  <div><h1>XHALE / BUTLER PERFORMANCE</h1><small>BREPC — Breathless Punta Cana · Grupo Martinón · v3 en línea</small><div class="sync" id="sync"></div></div>
+  <div class="row"><label class="only-admin">Mes <input type="month" id="month" value="2026-11"></label><label class="only-admin">Corte <input type="date" id="cut" value="2026-11-29"></label><button id="refresh" title="Traer lo último de la nube">↻ Actualizar</button><button id="logout">Salir</button></div>
+</header>
+<main>
+  <div class="panel">
+    <div class="row"><strong>Carga diaria Medallia</strong><input type="file" id="file" accept=".xlsx" multiple><button class="primary" id="import">Subir archivo</button><button id="backup" class="only-admin">Guardar respaldo</button><label class="only-admin">Restaurar <input type="file" id="restore" accept=".json"></label></div>
+    <p class="muted" style="margin:8px 0 0">Cada mañana sube el export de Medallia (Responses export) con las encuestas de <b>ayer</b>; también sirve el acumulado del mes. Las encuestas repetidas se actualizan por ID, no se duplican. No se guardan nombres ni correos de huéspedes.</p>
+    <div class="loadinfo" id="loadinfo"></div>
+    <p id="status" class="muted"></p>
+  </div>
+  <div class="notice only-admin">Piloto sin asignaciones PMS: los resultados corresponden a encuestas vinculadas por mención o validación manual, no a todos los huéspedes atendidos. La atribución y la valoración automáticas son sugerencias por palabras y contexto; los detractores auto-asignados, las menciones ambiguas y las quejas deben validarse. No utilizar para incentivos sin revisión.</div>
+  <div id="migr"></div>
+  <nav id="nav"></nav>
+  <section id="view"></section>
+</main>
+<footer>Meta inicial: 40 encuestas Post-Stay promotoras por mayordomo. Reseñas online separadas del NPS y sin duplicados. Datos compartidos en línea (Supabase); haz un respaldo mensual.</footer>
+<dialog id="dialog" style="border:1px solid #ccd9dc;border-radius:12px;width:min(900px,95vw);max-height:90vh;overflow:auto;padding:20px"></dialog>
+<script>
+'use strict';
+/* ============ Utilidades ============ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const KEY='xhale-pilot-v1', VERSION=2;
+
+/* ============ Maestro inicial ============ */
+const DEFAULT_PEOPLE=[
+ ['Willy','Willy,Willie,Willi,Wily'],['Kelly','Kelly,Kelley,Kely'],['Emilio','Emilio,Emelio,Amelio'],
+ ['Manuel','Manuel,Manuel Almonte'],['Griselda','Griselda,Gricelda,Gigi,GiGi'],['Joel','Joel'],
+ ['Iván','Iván,Ivan'],['Alexander','Alexander,Alex'],['Onal','Onal'],['Yimi','Yimi,Jimi,Yimy']
+].map(([name,aliases],i)=>({id:'M'+(i+1),name,aliases,goal:40,active:true}));
+
+let state={v:VERSION,people:DEFAULT_PEOPLE,records:{},edits:{},actions:{},goals:{},ignoredNames:[]};
+let migrated=false;
+try{
+  const v=JSON.parse(localStorage.getItem(KEY));
+  if(v){
+    state={...state,...v};
+    if((v.v||1)<VERSION){ // migración v1 → v2: añade alias nuevos sin borrar los editados
+      for(const d of DEFAULT_PEOPLE){const p=state.people.find(x=>x.id===d.id);if(!p)continue;
+        const set=new Set(p.aliases.split(',').map(s=>s.trim()).filter(Boolean));d.aliases.split(',').forEach(a=>set.add(a));p.aliases=[...set].join(',')}
+      state.v=VERSION;migrated=true;
+    }
+    state.ignoredNames=state.ignoredNames||[];state.goals=state.goals||{};
+  }
+}catch(e){}
+let page='Dashboard',person='all',filter='all',search='',sent='all',queue='all';
+const ALL_TABS=['Dashboard','Diario','Comentarios','Por validar','Planes de acción','Configuración'];
+let tabs=ALL_TABS;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){/* caché local llena: los datos viven en Supabase */}}
+
+/* ============ Supabase (mismo proyecto que las apps de campo) ============ */
+const SB_URL='https://wwnuiriqjbiaggmdrlrk.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3bnVpcmlxamJpYWdnbWRybHJrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY5OTY5NTgsImV4cCI6MjEwMjU3Mjk1OH0.rNehaDSqpjnb5XvJ-KXfnVU6bGJQzYDKnX54w6ISrh0';
+const SB_TABLE='xhale_butler_data';
+/* filas: cfg · rec:<ID encuesta> · edit:<ID> · act:<ID> · load:<fecha-hora> */
+const sbH=(extra={})=>({apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',...extra});
+async function sbGet(query){const out=[];for(let off=0;;off+=1000){const r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?select=id,data,updated_at&order=id${query?'&'+query:''}&offset=${off}&limit=1000`,{headers:sbH()});
+  if(!r.ok)throw Error('Supabase '+r.status+(r.status===404?' (falta crear la tabla '+SB_TABLE+')':''));const j=await r.json();out.push(...j);if(j.length<1000)return out}}
+async function sbPut(rows,progress){const now=new Date().toISOString();
+  for(let i=0;i<rows.length;i+=150){const r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?on_conflict=id`,{method:'POST',headers:sbH({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify(rows.slice(i,i+150).map(x=>({...x,updated_at:now})))});
+    if(!r.ok)throw Error('Supabase '+r.status+': '+(await r.text()).slice(0,160));progress&&progress(Math.min(i+150,rows.length),rows.length)}}
+async function sbDel(filter){const r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?${filter}`,{method:'DELETE',headers:sbH()});if(!r.ok)throw Error('Supabase '+r.status)}
+let role=null,lastPull=0,loads=[];
+const ROLE_NAME={admin:'Administración',carga:'Mayordomía (carga)'};
+const cfgData=()=>({people:state.people,goals:state.goals,ignoredNames:state.ignoredNames,pins:state.pins});
+async function cloud(fn,okMsg){try{await fn();if(okMsg)syncMsg(okMsg);return true}catch(e){syncMsg('⚠ No se guardó en la nube: '+e.message,true);alert('No se pudo guardar en la nube: '+e.message+'\nRevisa la conexión e inténtalo de nuevo.');return false}}
+function syncMsg(t,err){$('sync').innerHTML=(err?'<b style="color:#ffb3bb">':'<b>')+esc(t)+'</b> · '+esc(ROLE_NAME[role]||'')}
+async function pull(silent){
+  if(!silent)syncMsg('Cargando datos…');
+  const rows=await sbGet();const st={records:{},edits:{},actions:{}};loads=[];let cfg=null;
+  for(const {id,data} of rows){const [k,...rest]=id.split(':'),key=rest.join(':');
+    if(id==='cfg')cfg=data;else if(k==='rec')st.records[key]=data;else if(k==='edit')st.edits[key]=data;else if(k==='act')st.actions[key]=data;else if(k==='load')loads.push(data)}
+  loads.sort((a,b)=>b.at.localeCompare(a.at));
+  Object.assign(state,st);if(cfg){state.people=cfg.people||state.people;state.goals=cfg.goals||{};state.ignoredNames=cfg.ignoredNames||[];state.pins=cfg.pins||state.pins}
+  save();invalidate();lastPull=Date.now();syncMsg('En línea · actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}));return rows.length}
+/* PIN: se guarda como hash en la fila cfg; se cambia en Configuración */
+const DEFAULT_PINS={admin:'2403',carga:'1234'};
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('xhale|'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return ymd(d)};
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+
+/* ============ Lector XLSX nativo (sin dependencias) ============ */
+async function unzip(buf){const u=new Uint8Array(buf),d=new DataView(buf);let end=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(d.getUint32(i,true)===0x06054b50){end=i;break}
+  if(end<0)throw Error('Archivo XLSX no válido');
+  let p=d.getUint32(end+16,true);const count=d.getUint16(end+10,true),files={};
+  for(let i=0;i<count;i++){
+    if(d.getUint32(p,true)!==0x02014b50)throw Error('ZIP inválido');
+    const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),ex=d.getUint16(p+30,true),co=d.getUint16(p+32,true),off=d.getUint32(p+42,true),name=new TextDecoder().decode(u.slice(p+46,p+46+nl));
+    const start=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true);
+    if(name==='xl/sharedStrings.xml'||/^xl\/worksheets\/sheet\d+\.xml$/.test(name)){
+      let bytes=u.slice(start,start+size);
+      if(method===8)bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      else if(method!==0)throw Error('Compresión no compatible');
+      files[name]=new TextDecoder().decode(bytes)}
+    p+=46+nl+ex+co}
+  return files}
+const xml=s=>new DOMParser().parseFromString(s,'application/xml');
+const tags=(e,n)=>[...e.getElementsByTagNameNS('*',n)];
+const col=s=>s.replace(/\d/g,'');
+function date(v){if(v==null||v==='')return '';
+  if(!isNaN(Number(v))&&Number(v)>20000)return new Date(Date.UTC(1899,11,30)+Math.floor(Number(v))*86400000).toISOString().slice(0,10);
+  const t=String(v);if(/^\d{4}-\d\d-\d\d/.test(t))return t.slice(0,10);
+  const m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;return ''}
+const num=v=>v!==''&&v!=null&&!isNaN(Number(v))?Number(v):null;
+const COMMENT_FIELD=/comment|feedback|exceeded expectations|improvement to meet expectations|please share additional details|liked most|could be improved/i;
+async function parse(file){
+  const z=await unzip(await file.arrayBuffer());
+  const ss=z['xl/sharedStrings.xml']?tags(xml(z['xl/sharedStrings.xml']),'si').map(e=>tags(e,'t').map(x=>x.textContent).join('')):[];
+  const output=[];
+  for(const k of Object.keys(z).filter(x=>x.includes('/worksheets/'))){
+    const rows=tags(xml(z[k]),'row').map(r=>Object.fromEntries(tags(r,'c').map(c=>{const v=tags(c,'v')[0]?.textContent??tags(c,'t').map(x=>x.textContent).join('');return [col(c.getAttribute('r')),c.getAttribute('t')==='s'?ss[Number(v)]??'':v]})));
+    const h=rows.findIndex(r=>Object.values(r).some(v=>norm(v).includes('surveyid for internal use')));if(h<0)continue;
+    const headers=rows[h],cols=Object.keys(headers);
+    const colOf=n=>cols.find(k=>norm(headers[k])===norm(n));
+    const get=(r,n)=>{const c=colOf(n);return c?r[c]??'':''};
+    // Módulo del programa Xhale: "Overall Experience", "Upgraded Amenities", "Exclusiveness", "Value for money", "Program Additional Feedback"
+    const progCols={overall:colOf('Overall Experience'),amen:colOf('Upgraded Amenities'),excl:colOf('Exclusiveness'),value:colOf('Value for money')};
+    const commentCols=Object.entries(headers).filter(([c,hd])=>COMMENT_FIELD.test(hd)&&!/concatenated|alert/i.test(hd));
+    for(const r of rows.slice(h+1)){
+      const id=get(r,'Surveyid for internal use (e.g. RI link)'),day=date(get(r,'Response Date')),type=get(r,'Survey Sub-Type');
+      if(!id||!day||!type)continue;
+      const score=get(r,'Likelihood to Recommend'),post=norm(type).includes('post-stay');
+      let comments=commentCols.map(([c,hd])=>({field:hd,text:String(r[c]??'').replace(/_x000D_/g,'').replace(/\r/g,'').trim()})).filter(x=>x.text&&!/^[;\s]*$/.test(x.text)&&!/^(n\/a|na|no|yes|none|nothing|-)$/i.test(x.text));
+      const seen=new Set();comments=comments.filter(x=>!seen.has(x.text)&&seen.add(x.text));
+      const prog={};for(const [k2,c] of Object.entries(progCols)){const n=c?num(r[c]):null;if(n!==null&&n>=0&&n<=10)prog[k2]=n}
+      output.push({v:VERSION,id:String(Number(id)||id),day,type,post,
+        score:post&&Number.isInteger(num(score))&&num(score)>=0&&num(score)<=10?num(score):null,
+        room:get(r,'room_number'),property:get(r,'Spirit code')||get(r,'Region Level 4'),
+        checkout:date(get(r,'Checkout date')),rate:get(r,'Rate Plan Code'),
+        xm:Object.keys(prog).length>0,prog,comments})
+    }
+  }
+  if(!output.length)throw Error('No se encontraron registros Medallia con encabezados y fechas válidas');
+  return output}
+
+/* ============ Motor de atribución ============ */
+const FOLD={a:'aáàâäã',e:'eéèêë',i:'iíìîï',o:'oóòôöõ',u:'uúùûü',n:'nñ',c:'cç'};
+function aliasRegex(alias){const a=norm(alias.trim());if(!a)return null;
+  const body=[...a].map(ch=>FOLD[ch]?'['+FOLD[ch]+']':ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('').replace(/ /g,'\\s+');
+  return new RegExp('(?<![\\p{L}\\p{N}])'+body+'(?![\\p{L}\\p{N}])','giu')}
+const ROLE=/butler|bulter|buttler|concierge|consier|conserje|mayordom|\bhost\b|anfitri|xhale|exhale|point of contact|personal (?:assistant|attendant)/i;
+const NOT_BUTLER_ROLE=/(?:food|restaurant|restaurante|dining|uvc)\s+(?:concierge|host)|\bhostess\b/gi;
+const POSS=/(?:^|[^\p{L}])(?:our|my|nuestr[oa]s?|mi|notre|mon|unser\w*|meu|nosso|the|el|la|as|our own)\s+(?:[\p{L}-]+\s+){0,3}?(?:butler|bulter|buttler|concierge|consier|mayordom\w*|host|anfitri\w*)\b|\((?:\s*(?:vip|xhale)?\s*)(?:butler|concierge|host|mayordomo)\s*\)/iu;
+const OTHER=/bartender|barman|\bbar staff|waiter|waitress|\bserver|mesero|camarer|cantiner|front desk|reception|recepci|housekeep|camarist|cleaner|\bdj\b|entertain|animaci|\be team\b|tennis|\bchef\b|lifeguard|pool staff|bell ?boy|floor manager|\bmanager\b|gerente|uvc rep|spa therapist|massage/i;
+const POS=/great|excellent|excelente|amazing|wonderful|fantastic|fantastico|outstanding|helpful|attentive|atent[oa]|friendly|best\b|exceptional|professional|beyond|thank|grateful|love|awesome|responsive|maravill|amable|increible|incredible|genial|magnific|formidable|superb|perfect|perfekt|\bkind\b|accommodat|accompdat|exceed|helped|took (?:\w+ )?care|fabulous|terrific|top notch|top of the line|pleasure|a doll|10\/10|memorable|made (?:our|my|the) (?:stay|trip|vacation|experience|holiday)|delight|phenomenal|the bomb|\bsolid\b|sweet|\bwarm|polite|cordial|recommend|ask for|request (?:him|her)|\basset\b|shout.?out|recogni|highlight|bright spot|lifesaver|\bgem\b|blessing|\bsuper\b|servicial|impecable|al pendiente|agradec|gracias|encant|muy bien|\btoll\b|nett|hilfsbereit|freundlich|danke|merci|appreci|apprecie|\baime|did well|good job|great job|\bfine\b|\bnice\b|enjoy|seamless|white.?glove|special|went out of (?:his|her) way|made sure|on top of|kept (?:us|me)|elevat|incredibl|marvel|brilliant|stellar|fenomenal|buen(?:isim)?[oa]\b|betreut|kummert|always (?:there|available|around)/i;
+const NEG=/horrible|terrible|awful|worst|\brude\b|unprofessional|no help|not helpful|unhelpful|ignored|unresponsive|not (?:very |too |to )?responsive|wasn'?t (?:very |too |to )?responsive|no response|did not respond|didn'?t respond|never (?:responded|answered|replied|showed|came|saw|heard|got back|checked|followed|around)|only saw (?:him|her)|didn'?t check|did not check|did not (?:do|take|help|follow|get)|didn'?t (?:do|take|help|follow|get)|was (?:either )?not (?:done|right)|forgot|failed|\bslow\b|\bpoor|\bbad\b|disappoint|lack of|not as good|frustrat|not (?:being )?listened|complain|discrimin|mala atencion|deficiente|sin respuesta|poco atent|no (?:nos )?atend|no (?:nos )?respond|no cumpli|pesim|nunca (?:respond|contest|vino|estuvo)|schlecht|enttausch|unfreundlich|decevant|could have been better|lacking|mediocre|hard to (?:reach|find)|couldn'?t (?:find|reach)|didn'?t feel any different|not (?:as )?(?:expected|advertised)|creat\w* (?:a |an )?(?:\w+ )?(?:issue|problem)|caused (?:us )?(?:a |an )?(?:\w+ )?(?:issue|problem)/i;
+const NEG_IDIOMS=/never go(?:es)? unnoticed|never made (?:us|me) feel like|not only|nothing was too much|never had to|didn'?t have to|no problem|no issues?|without (?:any|anu)? ?issues|couldn'?t have asked|can(?:'?t|not) say (?:it )?enough|(?:won'?t|will not|wouldn'?t|would not|never) (?:be )?disappoint\w*|no complaints|not just doing|never a dull|never once|not (?:a|any) (?:single )?(?:problem|issue)|no (?:hesit|duda)|sin (?:ningun )?problema/gi;
+const PRONOUN=/\b(?:he|she|him|her|his|el|ella|su|er|sie|il|elle)\b|^\s*not\b/i;
+const CONTRAST=/\b(?:but|however|although|though|pero|sin embargo|aunque|aber|mais|cependant)\b/i;
+const NEGATED=/(?:\bnot|n't|\bnever|\bno|\bnicht|\bnao)\s+(?:(?:do|did|doing|a|an|very|so|that|really|as|too|to|be|been|being|was|were|feel|felt|seem|seemed|particularly|super|overly)\s+){0,3}(?:good|great|helpful|attentive|responsive|nice|friendly|amazing|excellent|professional|kind|available|accommodating|worth)\w*/g;
+function polarity(t){let x=norm(t).replace(/[\u2018\u2019\u00b4`]/g,"'").replace(NEG_IDIOMS,' ');const negated=NEGATED.test(x);NEGATED.lastIndex=0;x=x.replace(NEGATED,' ');return{pos:POS.test(x),neg:negated||NEG.test(x)}}
+function sentiment(seg,nameRe){
+  // cláusula con el nombre decide; cláusulas contrastadas solo si se refieren a la persona (pronombre o "not as...")
+  const parts=seg.split(CONTRAST);let main='',rest=[];
+  for(const p of parts){nameRe.lastIndex=0;if(!main&&nameRe.test(p))main=p;else rest.push(p)}
+  if(!main)main=parts[0];
+  let {pos,neg}=polarity(main);
+  if(!pos&&!neg){const all=polarity(seg);pos=all.pos;neg=all.neg}
+  else for(const r of rest)if(PRONOUN.test(r)){const q=polarity(r);if(q.neg&&pos)neg=true;if(q.pos&&neg)pos=true}
+  return pos&&neg?'Mixto':pos?'Positivo':neg?'Negativo':'Neutral'}
+const LEVEL={responsable:3,contexto:2,nombre:1,'otro puesto':0};
+const LEVEL_LABEL={responsable:'mayordomo propio',contexto:'contexto Xhale/mayordomo',nombre:'nombre solamente','otro puesto':'posible otro puesto'};
+let aliasCache=null;
+function aliasList(){if(aliasCache)return aliasCache;
+  aliasCache=state.people.map(p=>({p,res:p.aliases.split(',').map(aliasRegex).filter(Boolean)}));return aliasCache}
+function personRe(p){return aliasList().find(x=>x.p.id===p)?.res??[]}
+const candCache=new Map();
+function invalidate(){candCache.clear();aliasCache=null;dupCache=null;namesCache=null}
+function candidates(r){
+  if(candCache.has(r.id))return candCache.get(r.id);
+  const AL=aliasList(),found={};
+  for(const c of r.comments){
+    const programField=/program additional feedback/i.test(c.field);
+    for(const s of c.text.split(/\n+|(?<=[.!?])\s+|;/)){
+      // ubicar todas las menciones del maestro en la oración
+      let hits=[];
+      for(const {p,res} of AL)for(const re of res){re.lastIndex=0;let m;while((m=re.exec(s)))hits.push({id:p.id,start:m.index,end:m.index+m[0].length})}
+      if(!hits.length)continue;
+      hits.sort((a,b)=>a.start-b.start||b.end-a.end);
+      hits=hits.filter((h,i)=>!(i&&h.start<hits[i-1].end)); // quitar solapes (Manuel / Manuel Almonte)
+      const groups=[];for(const h of hits){if(groups.length&&groups[groups.length-1].id===h.id)continue;groups.push(h)}
+      groups.forEach((g,i)=>{
+        let from=g.start;if(i===0){from=Math.max(0,g.start-70);if(from>0){const sp=s.lastIndexOf(' ',from);from=sp<0?0:sp+1}}
+        const seg=s.slice(from,i+1<groups.length?groups[i+1].start:s.length).trim();
+        const clean=seg.replace(NOT_BUTLER_ROLE,' ');
+        const role=ROLE.test(clean)||programField,poss=POSS.test(clean),other=OTHER.test(clean)&&!ROLE.test(clean);
+        const level=other&&!programField?'otro puesto':poss&&role?'responsable':role?'contexto':'nombre';
+        const val=sentiment(seg,new RegExp(personRe(g.id).map(x=>x.source).join('|'),'iu'));
+        const f=found[g.id]||(found[g.id]={id:g.id,segs:[]});f.segs.push({text:seg,level,val})})
+    }
+  }
+  const result=Object.values(found).map(f=>{
+    const best=f.segs.reduce((m,s)=>Math.max(m,LEVEL[s.level]),0);
+    const level=Object.keys(LEVEL).find(k=>LEVEL[k]===best);
+    const ev=f.segs.filter(s=>LEVEL[s.level]===best||(best>0&&s.level!=='otro puesto'));
+    const vs=new Set(ev.map(s=>s.val).filter(v=>v!=='Neutral'));
+    const value=vs.has('Mixto')||(vs.has('Positivo')&&vs.has('Negativo'))?'Mixto':vs.has('Positivo')?'Positivo':vs.has('Negativo')?'Negativo':'Neutral';
+    return{id:f.id,value,level,confidence:LEVEL_LABEL[level],evidence:[...new Set(ev.map(s=>s.text))].join(' | ')}});
+  // asignación NPS automática: un único mayordomo propio, o un único mayordomo con contexto
+  const strong=result.filter(x=>x.level==='responsable'),ctx=result.filter(x=>x.level==='contexto');
+  const owner=r.post?(strong.length===1?strong[0]:strong.length===0&&ctx.length===1?ctx[0]:null):null;
+  result.forEach(x=>{x.assigned=x===owner;x.suggested=true});
+  result.ambiguous=r.post&&!owner&&(strong.length+ctx.length)>1;
+  candCache.set(r.id,result);return result}
+function links(r){const c=candidates(r),e=state.edits[r.id];
+  if(e)return e.links.map(l=>({...l,evidence:c.find(x=>x.id===l.id)?.evidence||'',confidence:'validado',level:'validado'}));
+  return c}
+const isXhale=r=>r.xm||r.comments.some(c=>/xhale|exhale/i.test(c.text))||links(r).some(l=>l.assigned);
+/* reseñas online repetidas (Google/Tripadvisor/Expedia sindicadas) */
+let dupCache=null;
+function shingles(t){const w=norm(t).replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean),s=new Set();for(let i=0;i+2<w.length;i++)s.add(w[i]+' '+w[i+1]+' '+w[i+2]);return s}
+function dupOf(r){if(!dupCache){dupCache={};const index=new Map(),size={};
+  // una reseña online es duplicada si ≥60% de las frases (trigramas) del texto más corto coinciden con en una encuesta o reseña anterior
+  for(const x of Object.values(state.records).sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id))){
+    const sh=shingles(x.comments.map(c=>c.text).join(' '));if(sh.size<6)continue;size[x.id]=sh.size;
+    if(!x.post){const hits=new Map();for(const g of sh)for(const id of index.get(g)||[])hits.set(id,(hits.get(id)||0)+1);
+      let best=null,bv=0;for(const [id,n] of hits){const q=n/Math.min(sh.size,size[id]);if(q>bv){bv=q;best=id}}
+      if(best&&bv>=.6){dupCache[x.id]=best;continue}}
+    for(const g of sh){let a=index.get(g);if(!a)index.set(g,a=[]);a.push(x.id)}}}
+  return dupCache[r.id]||null}
+
+/* ============ Datos del periodo ============ */
+function recs(){return Object.values(state.records).filter(r=>r.day.startsWith($('month').value)&&r.day<=$('cut').value).sort((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id))}
+function goal(p){return Number(state.goals?.[$('month').value+'|'+p.id]??p.goal)||40}
+function cutInfo(){const m=$('month').value,[y,mo]=m.split('-').map(Number),days=new Date(y,mo,0).getDate(),c=$('cut').value;
+  const elapsed=c.startsWith(m)?Number(c.slice(-2)):c>m+'-31'?days:0;return{days,elapsed}}
+function rows(){const rs=recs(),{days,elapsed}=cutInfo();
+  return state.people.filter(p=>p.active||rs.some(r=>links(r).some(l=>l.id===p.id))).map(p=>{
+    const x={p,goal:goal(p),prom:0,pas:0,det:0,pos:0,neg:0,mix:0,neutral:0,review:0,online:0,detAuto:0};
+    for(const r of rs){if(dupOf(r))continue;const l=links(r).find(l=>l.id===p.id);if(!l)continue;
+      if(l.level==='otro puesto')continue;
+      if(l.suggested)x.review++;
+      if(r.post&&r.score!==null&&l.assigned){if(r.score>=9)x.prom++;else if(r.score>=7)x.pas++;else{x.det++;if(l.suggested)x.detAuto++}}
+      if(!r.post)x.online++;
+      if(l.value==='Positivo')x.pos++;else if(l.value==='Negativo')x.neg++;else if(l.value==='Mixto')x.mix++;else if(l.value==='Neutral')x.neutral++}
+    x.n=x.prom+x.pas+x.det;x.nps=x.n?(x.prom-x.det)/x.n*100:null;
+    x.q=x.pos+x.neg+x.mix?100*x.pos/(x.pos+x.neg+x.mix):null;x.progress=x.prom/x.goal*100;
+    x.atCut=Math.ceil(x.goal*elapsed/days);x.proj=elapsed?x.prom/elapsed*days:null;
+    x.eff=x.nps!==null&&x.q!==null?Math.min(x.progress,100)*.4+Math.max(0,x.nps)*.3+x.q*.3:null;return x})}
+/* cola de revisión: motivo por encuesta */
+function reasons(r){if(state.edits[r.id]||dupOf(r))return[];const l=links(r),out=[];
+  const as=l.find(x=>x.assigned);
+  if(r.post&&as&&r.score!==null&&r.score<=6)out.push('Detractor auto-asignado');
+  if(l.ambiguous)out.push('Varios mayordomos');
+  if(r.post&&!as&&isXhale(r))out.push('Xhale sin mayordomo');
+  if(l.some(x=>x.value==='Negativo'||x.value==='Mixto'))out.push('Valoración negativa/mixta');
+  if(l.length&&l.every(x=>x.level==='nombre'||x.level==='otro puesto'))out.push('Solo nombre / otro puesto');
+  return out}
+const QUEUE=['Detractor auto-asignado','Varios mayordomos','Xhale sin mayordomo','Valoración negativa/mixta','Solo nombre / otro puesto'];
+/* nombres cerca de "butler/concierge" que no están en el maestro */
+let namesCache=null;
+const STOP=new Set('our,my,the,was,is,and,club,xhale,exhale,personal,vip,host,butler,concierge,also,plus,however,but,yes,no,brepc,breathless,food,restaurant,team,staff,service,services,experience,very,who,he,she,they,we,it,a,an,as,from,with,for,to,mayordomo,nuestro,nuestra,el,la,mi,un,una,de,del,que,muy,special,thanks,thank,shout,in,at,on,of,this,that,all,best,great,amazing,program,lounge,uvc,rep,representative,overall,despite,though,had,has,have,did,would,will,just,even,people,everyone,questions,text,whatsapp,doctor,joven,sobretodo'.split(','));
+function unknownNames(){if(namesCache)return namesCache;const known=new Set(state.people.flatMap(p=>p.aliases.split(',').map(a=>norm(a.trim()).split(/\s+/)[0])));
+  const ign=new Set(state.ignoredNames.map(norm)),cnt={};
+  const R1=/(?<!(?:food|restaurant|restaurante|uvc)\s)(?:butler|concierge|host|mayordomo|anfitri\w*)[\s,:(-]+(?:was\s+|is\s+|named\s+|called\s+)?(\p{Lu}[\p{Ll}]{2,})/gu;
+  const R2=/(\p{Lu}[\p{Ll}]{2,})[\s,(]+(?:was\s+|is\s+|as\s+|-\s*)?(?:our|my|nuestr[oa]|mi|the|el)?\s*(?:personal\s+|vip\s+|xhale\s+)?(?:butler|concierge|host\b|mayordomo)/gu;
+  for(const r of Object.values(state.records)){if(dupOf(r))continue;const t=r.comments.map(c=>c.text.replace(NOT_BUTLER_ROLE,' ')).join(' \n ');
+    for(const re of [R1,R2]){re.lastIndex=0;let m;while((m=re.exec(t))){const n=m[1],k=norm(n);if(STOP.has(k)||known.has(k)||ign.has(k))continue;
+      (cnt[k]||(cnt[k]={name:n,n:0,ids:new Set(),ex:''}));if(!cnt[k].ids.has(r.id)){cnt[k].ids.add(r.id);cnt[k].n++;if(!cnt[k].ex)cnt[k].ex=t.slice(Math.max(0,m.index-60),m.index+m[0].length+60)}}}}
+  namesCache=Object.values(cnt).filter(x=>x.n>=2).sort((a,b)=>b.n-a.n);return namesCache}
+
+/* ============ Vistas ============ */
+const fmt=v=>v===null||v===undefined||isNaN(v)?'—':v.toFixed(1);
+const pill=(s,c)=>`<span class="pill ${c}">${esc(s)}</span>`;
+const cls=r=>r.score===null?'Reseña / sin NPS':r.score>=9?'Promotor':r.score>=7?'Pasivo':'Detractor';
+const color=r=>r.score===null?'grey':r.score>=9?'green':r.score>=7?'yellow':'red';
+const valColor=v=>v==='Positivo'?'green':v==='Negativo'?'red':v==='Mixto'?'yellow':'grey';
+const pname=id=>state.people.find(p=>p.id===id)?.name||id;
+function metric(n,v,c='',s=''){return `<div class="metric"><small>${n}</small><b class="${c}">${v}</b><small>${s}</small></div>`}
+function npsOf(list){const n=list.length;if(!n)return null;return (list.filter(r=>r.score>=9).length-list.filter(r=>r.score<=6).length)/n*100}
+function avg(list,k){const v=list.map(r=>r.prog?.[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
+function pace(x){if(!x.atCut)return pill('—','grey');const r=x.prom/x.atCut;return r>=1?pill('En ritmo','green'):r>=.8?pill('Cerca','yellow'):pill('Bajo ritmo','red')}
+function selectPerson(){return `<select id="person"><option value="all">Todos los mayordomos</option>${state.people.map(p=>`<option value="${p.id}" ${person===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`}
+function dashboard(){
+  const a=rows(),rs=recs(),sum=k=>a.reduce((s,x)=>s+x[k],0),{days,elapsed}=cutInfo(),n=sum('n');
+  const post=rs.filter(r=>r.post&&r.score!==null);
+  const xh=post.filter(isXhale),xhAs=xh.filter(r=>links(r).some(l=>l.assigned));
+  const pend=rs.filter(r=>reasons(r).length).length,dups=rs.filter(dupOf).length;
+  return `<div class="metrics">
+    ${metric('Meta mensual',sum('goal'),'',`Al corte (${elapsed}/${days} días): ${sum('atCut')}`)}
+    ${metric('Promotores vinculados',sum('prom'),'green',fmt(sum('goal')?sum('prom')/sum('goal')*100:0)+'% de meta')}
+    ${metric('Pasivos',sum('pas'),'yellow')}
+    ${metric('Detractores',sum('det'),'red',sum('detAuto')?sum('detAuto')+' sin validar':'')}
+    ${metric('NPS mayordomos',n?fmt((sum('prom')-sum('det'))/n*100):'—','',n+' encuestas vinculadas')}
+    ${role==='admin'?metric('Pendientes de revisión',pend,pend?'yellow':'','<button class="link" onclick="go(\'Por validar\')">Abrir cola</button>'):''}
+  </div>
+  <div class="panel"><div class="row"><h2>Universo Xhale (Post-Stay)</h2></div>
+  <div class="metrics">
+    ${metric('Encuestas Xhale',xh.length,'',`${rs.filter(r=>r.post&&r.xm).length} con módulo del programa · ${post.length} Post-Stay del hotel`)}
+    ${metric('NPS Xhale',fmt(npsOf(xh)),'',`Hotel completo: ${fmt(npsOf(post))}`)}
+    ${metric('Cobertura de mayordomo',xh.length?fmt(xhAs.length/xh.length*100)+'%':'—','',`${xhAs.length} con mayordomo vinculado · ${xh.length-xhAs.length} sin identificar`)}
+    ${metric('Programa: experiencia',fmt(avg(xh,'overall')),'','Promedio 0–10')}
+    ${metric('Programa: valor por dinero',fmt(avg(xh,'value')),'',`Amenidades ${fmt(avg(xh,'amen'))} · Exclusividad ${fmt(avg(xh,'excl'))}`)}
+    ${metric('Reseñas online',rs.filter(r=>!r.post).length-dups,'',dups+' duplicadas excluidas')}
+  </div><p class="muted">Encuesta Xhale = respondió el módulo del programa (Overall Experience / Value for money), menciona Xhale o tiene un mayordomo vinculado. La cobertura indica qué parte del universo Xhale ya se puede atribuir; mientras no haya asignaciones PMS es la principal limitación del piloto.</p></div>
+  <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
+  <div class="scroll"><table><thead><tr>${['Mayordomo','Meta','Meta al corte','Ritmo','Encuestas','Promotores','Pasivos','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
+  ${a.map(x=>`<tr><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${x.atCut}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="muted">Eficiencia provisional = 40% cumplimiento (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva. NPS: solo Post-Stay con un responsable vinculado (auto o validado). Valoraciones: incluyen reseñas online sin duplicados y excluyen menciones de "posible otro puesto". Ritmo: promotores vs meta prorrateada al corte. Las metas no compensan excedentes de otros.</p></div>`}
+function go(t){page=t;person='all';filter='all';sent='all';search='';queue='all';render()}
+function openPerson(id){person=id;page='Comentarios';render()}
+function daily(){const rs=recs().filter(r=>r.post&&r.score!==null),{days}=cutInfo(),by={};
+  for(const r of rs){const l=links(r).find(l=>l.assigned);if(!l)continue;const k=l.id+'|'+Number(r.day.slice(-2));(by[k]||(by[k]=[])).push(r)}
+  return `<div class="panel"><h2>Seguimiento diario</h2><div class="scroll"><table><tr><th>Mayordomo</th>${Array.from({length:days},(_,i)=>`<th>${i+1}</th>`).join('')}<th>Total P</th></tr>
+  ${rows().map(x=>`<tr><td>${esc(x.p.name)}</td>${Array.from({length:days},(_,i)=>{const a=by[x.p.id+'|'+(i+1)]||[];
+    return `<td>${a.length?[['green',a.filter(r=>r.score>=9).length],['yellow',a.filter(r=>r.score>=7&&r.score<9).length],['red',a.filter(r=>r.score<7).length]].filter(v=>v[1]).map(v=>pill(v[1],v[0])).join(' '):'—'}</td>`}).join('')}<td>${x.prom}</td></tr>`).join('')}
+  </table></div><p class="muted">Por fecha de respuesta. Verde: 9–10 · Amarillo: 7–8 · Rojo: 0–6.</p></div>`}
+function highlight(text,id){let t=esc(text);for(const re of personRe(id)){const r=new RegExp(re.source,'giu');t=t.replace(r,m=>`<mark>${m}</mark>`)}return t}
+function comments(){const isQ=page==='Por validar';
+  const rs=recs().filter(r=>{const l=links(r);
+    if(isQ){const q=reasons(r);if(!q.length)return false;if(queue!=='all'&&!q.includes(queue))return false}
+    else if(!l.length)return false;
+    if(person!=='all'&&!l.some(x=>x.id===person))return false;
+    if(filter!=='all'&&cls(r)!==filter)return false;
+    if(sent!=='all'&&!l.some(x=>x.value===sent))return false;
+    return !search||norm(r.room+' '+r.id+' '+r.comments.map(c=>c.text).join(' ')).includes(norm(search))});
+  const counts=isQ?QUEUE.map(q=>[q,recs().filter(r=>reasons(r).includes(q)).length]):[];
+  return `<div class="panel"><h2>${isQ?'Cola de revisión':'Comentarios por colaborador'}</h2>
+  ${isQ?`<p class="muted">Ordenada por impacto: primero lo que mueve el NPS de un mayordomo. Las encuestas validadas salen de la cola y la validación se conserva al reimportar.</p><div class="row" style="margin-bottom:10px">${counts.map(([q,n])=>`<button class="${queue===q?'active':''}" onclick="queue=queue==='${q}'?'all':'${q}';render()">${q} <span class="badge" style="background:${n?'#b82e3b':'#9fb1b7'}">${n}</span></button>`).join('')}</div>`:''}
+  <div class="row">${selectPerson()}<select id="filter">${['all','Promotor','Pasivo','Detractor','Reseña / sin NPS'].map(v=>`<option ${v===filter?'selected':''} value="${v}">${v==='all'?'Todas las puntuaciones':v}</option>`).join('')}</select><select id="sent">${['all','Positivo','Negativo','Mixto','Neutral'].map(v=>`<option ${v===sent?'selected':''} value="${v}">${v==='all'?'Todas las valoraciones':v}</option>`).join('')}</select><input id="search" placeholder="Habitación, ID o texto" value="${esc(search)}"><button id="apply">Buscar</button></div>
+  <p>${rs.length} registros</p><div class="scroll"><table><tr><th>Fecha / Hab.</th><th>NPS</th><th>Mayordomo / valoración</th><th>Comentario</th><th>Acción</th></tr>
+  ${rs.slice(0,400).map(r=>{const l=links(r),q=isQ?reasons(r):[],d=dupOf(r);
+    return `<tr><td>${r.day}<br>Hab. ${esc(r.room)||'—'}<br><small>${r.post?'Post-Stay':'Online'}${isXhale(r)?' · '+pill('Xhale','blue'):''}</small></td>
+    <td>${pill(r.score??'—',color(r))}<br><small>${cls(r)}</small></td>
+    <td>${l.map(x=>`${esc(pname(x.id))} · ${pill(x.value,valColor(x.value))}<br><small>${x.assigned?'<b>Responsable NPS</b> · ':''}${esc(x.confidence||'')}</small>`).join('<br>')||'<span class="muted">Sin identificar</span>'}
+      ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}</td>
+    <td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).filter(Boolean).join('<hr>').slice(0,2400)||`<span class="muted">${esc(r.comments.map(c=>c.text).join(' · ').slice(0,280))}${r.comments.length?'…':''}</span>`}<details><summary>Ver comentarios completos</summary>${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')||'Sin comentarios'}</details></td>
+    <td><button class="primary" onclick="edit('${r.id}')">Validar</button><br><br><button onclick="plan('${r.id}')">Seguimiento</button></td></tr>`}).join('')}
+  </table></div>${rs.length>400?'<p class="muted">Se muestran 400; usa los filtros para acotar.</p>':''}</div>`}
+function edit(id){const r=state.records[id],l=links(r),hl=t=>{let x=esc(t);for(const p of state.people)for(const re of personRe(p.id))x=x.replace(new RegExp(re.source,'giu'),m=>`<mark>${m}</mark>`);return x};
+  $('dialog').innerHTML=`<h2>Validar encuesta · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'} (${cls(r)})</h2>
+  <div class="ctx">${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${hl(c.text)}</p>`).join('')||'Sin comentarios'}</div>
+  <p>Marca los colaboradores mencionados y su valoración. Solo un responsable principal puede contar para la meta NPS.</p>
+  <div class="scroll"><table><tr><th>Colaborador</th><th>Incluir comentario</th><th>Valoración</th><th>Responsable NPS</th></tr>
+  ${state.people.map(p=>{const x=l.find(x=>x.id===p.id);return `<tr><td>${esc(p.name)}${x?`<br><small>${esc(x.confidence)}</small>`:''}</td><td><input type="checkbox" id="inc${p.id}" ${x&&x.level!=='otro puesto'?'checked':''}></td><td><select id="val${p.id}">${['Positivo','Negativo','Mixto','Neutral'].map(v=>`<option ${x?.value===v?'selected':''}>${v}</option>`).join('')}</select></td><td><input type="radio" name="assigned" value="${p.id}" ${x?.assigned?'checked':''} ${r.post?'':'disabled'}></td></tr>`}).join('')}</table></div>
+  <p><label><input type="radio" name="assigned" value="none" ${l.some(x=>x.assigned)?'':'checked'}> Sin responsable NPS</label></p>
+  <div class="row"><button class="primary" onclick="commit('${id}')">Guardar validación</button>${state.edits[id]?`<button onclick="resetEdit('${id}')">Volver a sugerencia automática</button>`:''}<button onclick="$('dialog').close()">Cancelar</button></div>`;
+  for(const p of state.people)if(!l.some(x=>x.id===p.id))$('val'+p.id).value='Neutral';$('dialog').showModal()}
+async function commit(id){const a=document.querySelector('input[name=assigned]:checked')?.value;
+  const e={at:new Date().toISOString(),by:ROLE_NAME[role],links:state.people.filter(p=>$('inc'+p.id).checked||a===p.id).map(p=>({id:p.id,value:$('val'+p.id).value,assigned:a===p.id}))};
+  if(!await cloud(()=>sbPut([{id:'edit:'+id,data:e}]),'Validación guardada'))return;
+  state.edits[id]=e;save();$('dialog').close();render()}
+async function resetEdit(id){if(!await cloud(()=>sbDel('id=eq.'+encodeURIComponent('edit:'+id)),'Validación eliminada'))return;delete state.edits[id];save();$('dialog').close();render()}
+async function savePlan(id){const a={owner:$('owner').value,action:$('action').value,due:$('due').value,status:$('ast').value,at:new Date().toISOString()};
+  if(!await cloud(()=>sbPut([{id:'act:'+id,data:a}]),'Plan guardado'))return;state.actions[id]=a;save();$('dialog').close();render()}
+async function pushCfg(msg='Configuración guardada'){return cloud(()=>sbPut([{id:'cfg',data:cfgData()}]),msg)}
+function plan(id){const a=state.actions[id]||{},r=state.records[id];
+  $('dialog').innerHTML=`<h2>Seguimiento · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'}</h2><div class="ctx">${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')}</div>
+  <label>Responsable <input id="owner" value="${esc(a.owner||'')}"></label><p>Acción / causa raíz</p><textarea id="action">${esc(a.action||'')}</textarea>
+  <p>Fecha compromiso <input id="due" type="date" value="${esc(a.due||'')}"> Estado <select id="ast">${['Pendiente','En proceso','Cerrado'].map(v=>`<option ${a.status===v?'selected':''}>${v}</option>`).join('')}</select></p>
+  <button class="primary" onclick="savePlan('${id}')">Guardar</button> <button onclick="$('dialog').close()">Cancelar</button>`;$('dialog').showModal()}
+function plans(){const today=new Date().toISOString().slice(0,10);
+  const a=recs().filter(r=>!dupOf(r)&&(state.actions[r.id]||links(r).some(l=>l.level!=='otro puesto'&&(l.value==='Negativo'||l.value==='Mixto'))||(r.post&&r.score!==null&&r.score<=6&&links(r).some(l=>l.assigned))));
+  const st=r=>state.actions[r.id]?.status||'Pendiente';
+  return `<div class="panel"><h2>Alertas y planes de acción</h2><div class="metrics">${metric('Alertas',a.length)}${metric('Pendientes',a.filter(r=>st(r)==='Pendiente').length,'red')}${metric('En proceso',a.filter(r=>st(r)==='En proceso').length,'yellow')}${metric('Cerradas',a.filter(r=>st(r)==='Cerrado').length,'green')}</div>
+  <div class="scroll"><table><tr><th>Fecha / Hab.</th><th>NPS</th><th>Colaborador</th><th>Comentario</th><th>Responsable</th><th>Acción</th><th>Compromiso</th><th>Estado</th><th></th></tr>
+  ${a.map(r=>{const x=state.actions[r.id]||{},late=x.due&&x.due<today&&st(r)!=='Cerrado';const l=links(r).filter(l=>l.level!=='otro puesto');
+  return `<tr><td>${r.day}<br>Hab. ${esc(r.room)||'—'}</td><td>${pill(r.score??'—',color(r))}</td><td>${l.map(l=>esc(pname(l.id))+' '+pill(l.value,valColor(l.value))).join('<br>')}</td><td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).join('<hr>').slice(0,700)}</td><td>${esc(x.owner)}</td><td class="wrap">${esc(x.action)}</td><td>${esc(x.due)}${late?'<br>'+pill('Vencida','red'):''}</td><td>${pill(st(r),st(r)==='Cerrado'?'green':st(r)==='En proceso'?'yellow':'red')}</td><td><button onclick="plan('${r.id}')">Editar</button></td></tr>`}).join('')}
+  </table></div></div>`}
+function config(){const un=unknownNames();
+  return `<div class="panel"><h2>Maestro de mayordomos</h2><p>Valida nombres y alias (incluye errores de escritura frecuentes de los huéspedes). La meta editada corresponde al mes seleccionado; los demás meses conservan su meta base.</p>
+  <div class="scroll"><table><tr><th>Nombre</th><th>Alias separados por coma</th><th>Meta del mes</th><th>Activo</th></tr>
+  ${state.people.map(p=>`<tr><td><input id="n${p.id}" value="${esc(p.name)}"></td><td><input id="a${p.id}" value="${esc(p.aliases)}" style="min-width:320px"></td><td><input type="number" min="1" id="g${p.id}" value="${goal(p)}"></td><td><input type="checkbox" id="s${p.id}" ${p.active?'checked':''}></td></tr>`).join('')}</table></div>
+  <div class="row"><button class="primary" onclick="saveConfig()">Guardar configuración</button><button onclick="addPerson('Nuevo')">Agregar colaborador</button></div></div>
+  <div class="panel"><h2>Nombres detectados junto a "butler / concierge / host" que no están en el maestro</h2>
+  <p class="muted">Pueden ser mayordomos nuevos, apodos o errores de escritura. Agrégalos como colaborador, súmalos como alias de uno existente (edítalo arriba) o descártalos.</p>
+  ${un.length?`<div class="scroll"><table><tr><th>Nombre</th><th>Encuestas</th><th>Ejemplo</th><th></th></tr>${un.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${x.n}</td><td class="wrap">…${esc(x.ex)}…</td><td><button onclick="addPerson('${esc(x.name)}')">Agregar como mayordomo</button> <button onclick="state.ignoredNames.push('${esc(x.name)}');save();invalidate();pushCfg('Nombre descartado');render()">Descartar</button></td></tr>`).join('')}</table></div>`:'<p>Sin nombres nuevos.</p>'}</div>
+  <div class="panel"><h2>Cómo atribuye la app</h2><ul style="line-height:1.7">
+  <li><b>Mayordomo propio</b>: "our/my/nuestro butler/concierge/host" + nombre, o "(butler)". Si hay uno solo en la encuesta, queda como <b>responsable NPS</b> automáticamente, sea promotor o detractor.</li>
+  <li><b>Contexto</b>: el nombre aparece con palabras de rol (butler, concierge, host, Xhale) o en el comentario del programa. Si es el único, también se asigna.</li>
+  <li><b>Nombre solamente</b> y <b>posible otro puesto</b> (bartender, waiter, front desk…): no cuentan para NPS ni valoraciones hasta validarlos.</li>
+  <li>Cuando una oración menciona a dos personas, cada una recibe solo su tramo de texto ("Manuel was horrible… but Willie was amazing").</li>
+  <li>Reseñas online repetidas en varias plataformas cuentan una sola vez.</li></ul>
+  <p>Segunda fase: reporte PMS de habitaciones asignadas por mayordomo y salidas, para calcular tasa de respuesta y conversión real. Para evaluación oficial se requiere validar atribuciones y comentarios.</p></div>
+  <div class="panel"><h2>Datos</h2><p>${Object.keys(state.records).length} encuestas guardadas · ${Object.keys(state.edits).length} validaciones · ${Object.keys(state.actions).length} planes.</p><button onclick="wipeRecords()">Borrar encuestas importadas</button></div>
+  <div class="panel"><h2>PIN de acceso</h2><p class="muted">Administración ve y valida todo. Mayordomía (carga) solo sube el archivo diario y consulta el dashboard.</p>
+  <div class="row"><label>Nuevo PIN administración <input id="pinA" type="password" inputmode="numeric" style="width:130px"></label><label>Nuevo PIN carga <input id="pinC" type="password" inputmode="numeric" style="width:130px"></label><button class="primary" onclick="changePins()">Guardar PIN</button></div>
+  ${state.pins?'':'<p class="red">Se están usando los PIN iniciales. Cámbialos antes de compartir el link.</p>'}</div>
+  <div class="panel"><h2>Historial de cargas</h2>${loadTable(30)}</div>`}
+async function wipeRecords(){if(!confirm('¿Borrar todas las encuestas importadas de la nube? Se conservan maestro, validaciones, planes e historial.'))return;
+  if(!await cloud(()=>sbDel('id=like.rec:*'),'Encuestas borradas'))return;state.records={};save();invalidate();render()}
+async function changePins(){const a=$('pinA').value.trim(),c=$('pinC').value.trim();if(!a&&!c)return;
+  if([a,c].some(p=>p&&!/^\d{4,8}$/.test(p)))return alert('El PIN debe tener de 4 a 8 números.');if(a&&c&&a===c)return alert('Los PIN deben ser distintos.');
+  const cur=state.pins||{admin:await sha(DEFAULT_PINS.admin),carga:await sha(DEFAULT_PINS.carga)};
+  state.pins={admin:a?await sha(a):cur.admin,carga:c?await sha(c):cur.carga};if(await pushCfg('PIN actualizado'))render()}
+function loadTable(n){return loads.length?`<div class="scroll"><table><tr><th>Fecha y hora</th><th>Usuario</th><th>Archivo</th><th>Nuevas</th><th>Actualizadas</th><th>Sin cambios</th><th>Datos hasta</th></tr>${loads.slice(0,n).map(l=>`<tr><td>${new Date(l.at).toLocaleString('es')}</td><td>${esc(l.by)}</td><td>${esc(l.file)}</td><td>${l.added}</td><td>${l.updated}</td><td>${l.same??'—'}</td><td>${esc(l.last)}</td></tr>`).join('')}</table></div>`:'<p class="muted">Sin cargas registradas.</p>'}
+function addPerson(name){saveConfig(false);state.people.push({id:'M'+Date.now(),name,aliases:name,goal:40,active:true});save();invalidate();pushCfg('Colaborador agregado');render()}
+function saveConfig(refresh=true){for(const p of state.people){if(!$('n'+p.id))continue;p.name=$('n'+p.id).value.trim()||p.name;p.aliases=$('a'+p.id).value.trim()||p.name;state.goals[$('month').value+'|'+p.id]=Math.max(1,Number($('g'+p.id).value)||40);p.active=$('s'+p.id).checked}save();invalidate();if(refresh){pushCfg();render()}}
+const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+function exportCSV(){const a=rows();download('Xhale_scorecard_'+$('month').value+'.csv',csv([['Mayordomo','Meta','Meta al corte','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia %'],...a.map(x=>[x.p.name,x.goal,x.atCut,x.prom,x.pas,x.det,x.detAuto,fmt(x.nps),fmt(x.progress),fmt(x.proj),x.pos,x.neg,x.mix,x.online,fmt(x.eff)])]),'text/csv')}
+function detailRows(){const out=[['ID','Fecha','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
+  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
+    for(const x of l)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
+  return out}
+function exportDetail(){const out=[['ID','Fecha','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
+  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
+    for(const x of l)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
+  download('Xhale_detalle_'+$('month').value+'.csv',csv(out),'text/csv')}
+
+/* ============ Reporte de eficiencia (Excel / PDF) ============ */
+const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const r1=v=>v===null||v===undefined||isNaN(v)?null:Math.round(v*10)/10;
+function effData(){
+  const a=rows().slice().sort((x,y)=>(y.eff??-1)-(x.eff??-1)||y.prom-x.prom),rs=recs(),{days,elapsed}=cutInfo(),sum=k=>a.reduce((s,x)=>s+x[k],0);
+  const post=rs.filter(r=>r.post&&r.score!==null),xh=post.filter(isXhale),xhAs=xh.filter(r=>links(r).some(l=>l.assigned)),n=sum('n');
+  const [y,m]=$('month').value.split('-').map(Number);
+  return{a,period:`${MONTHS[m-1]} ${y}`,cut:$('cut').value,days,elapsed,generated:new Date().toLocaleString('es'),
+    k:{goal:sum('goal'),atCut:sum('atCut'),prom:sum('prom'),pas:sum('pas'),det:sum('det'),detAuto:sum('detAuto'),n,
+       nps:n?(sum('prom')-sum('det'))/n*100:null,prog:sum('goal')?sum('prom')/sum('goal')*100:0,
+       xh:xh.length,npsX:npsOf(xh),npsH:npsOf(post),cov:xh.length?xhAs.length/xh.length*100:null,
+       pOverall:avg(xh,'overall'),pValue:avg(xh,'value'),pend:rs.filter(r=>reasons(r).length).length,
+       validated:rs.filter(r=>state.edits[r.id]).length}}}
+const paceTxt=x=>!x.atCut?'—':x.prom/x.atCut>=1?'En ritmo':x.prom/x.atCut>=.8?'Cerca':'Bajo ritmo';
+const EFF_NOTE='Eficiencia provisional = 40% cumplimiento de meta (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva de comentarios. NPS: solo encuestas Post-Stay con un mayordomo responsable vinculado (automático o validado). Ritmo: promotores vs meta prorrateada al corte.';
+const DISCLAIMER='Piloto sin asignaciones PMS: los resultados corresponden a encuestas vinculadas por mención o validación manual, no a todos los huéspedes atendidos. Los detractores auto-asignados y las menciones ambiguas deben validarse. No utilizar para incentivos sin revisión.';
+
+/* --- XLSX nativo: ZIP sin compresión + SpreadsheetML --- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zip(files){const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  for(const [name,text] of files){const nb=enc.encode(name),data=enc.encode(text),crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length}
+  const size=central.reduce((s,x)=>s+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,size,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+/* estilos: 0 normal · 1 título · 2 subtítulo · 3 encabezado · 4 número 0.0 · 5 % 0.0 · 6 verde · 7 amarillo · 8 rojo · 9 texto ajustado · 10 total · 11 total 0.0 · 12 etiqueta KPI */
+const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/></numFmts>
+<fonts count="5"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="15"/><color rgb="FF1F3864"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FFB08D3E"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font></fonts>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCF5E7"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0BD"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE1E4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDE9E6"/></patternFill></fill></fills>
+<borders count="2"><border/><border><bottom style="thin"><color rgb="FFD9D9D9"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="13">
+<xf/><xf fontId="1" applyFont="1"/><xf fontId="2" applyFont="1"/>
+<xf fontId="3" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center" horizontal="center"/></xf>
+<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="165" borderId="1" applyNumberFormat="1" applyBorder="1"/>
+<xf fillId="3" borderId="1" applyFill="1" applyBorder="1"/><xf fillId="4" borderId="1" applyFill="1" applyBorder="1"/><xf fillId="5" borderId="1" applyFill="1" applyBorder="1"/>
+<xf applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf fontId="4" fillId="6" applyFont="1" applyFill="1"/><xf fontId="4" fillId="6" numFmtId="164" applyFont="1" applyFill="1" applyNumberFormat="1"/>
+<xf fontId="4" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+function sheetXML(rowsArr,widths,merges=[],freeze=0){
+  const body=rowsArr.map((row,ri)=>{if(!row)return '';const ht=row.ht?` ht="${row.ht}" customHeight="1"`:'';
+    const cells=(row.c||row).map((cell,ci)=>{if(cell===null||cell===undefined||cell==='')return '';const o=typeof cell==='object'?cell:{v:cell},ref=colL(ci)+(ri+1),st=o.s?` s="${o.s}"`:'';
+      if(o.v===null||o.v===undefined||o.v==='')return `<c r="${ref}"${st}/>`;
+      return typeof o.v==='number'&&isFinite(o.v)?`<c r="${ref}"${st}><v>${o.v}</v></c>`:`<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xe(o.v)}</t></is></c>`}).join('');
+    return `<row r="${ri+1}"${ht}>${cells}</row>`}).join('');
+  const pane=freeze?`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${freeze}" topLeftCell="A${freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`:'';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>${pane}<cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`}
+function buildXLSX(sheets){
+  const files=[['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+   ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+   ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+   ['xl/styles.xml',STYLES],...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,s.xml])];
+  return zip(files)}
+function exportXLSX(){const d=effData(),k=d.k,N=v=>({v:r1(v),s:4}),P=v=>({v:r1(v),s:5});
+  const H=['#','Mayordomo','Meta','Meta al corte','Ritmo','Encuestas','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección cierre','Positivos','Negativos','Mixtos','Valoración positiva %','Reseñas online','Eficiencia %'];
+  const sc=(x,i)=>{const pc=paceTxt(x);return[i+1,x.p.name,x.goal,x.atCut,{v:pc,s:pc==='En ritmo'?6:pc==='Cerca'?7:pc==='Bajo ritmo'?8:0},x.n,{v:x.prom,s:6},{v:x.pas,s:7},{v:x.det,s:8},x.detAuto,N(x.nps),P(x.progress),N(x.proj),x.pos,x.neg,x.mix,P(x.q),x.online,{v:r1(x.eff),s:5}]};
+  const T=v=>({v,s:10});
+  const rows1=[[{v:'XHALE · Reporte de eficiencia de mayordomos',s:1}],[{v:`BREPC — Breathless Punta Cana · ${d.period} · corte ${d.cut} (${d.elapsed}/${d.days} días) · generado ${d.generated}`,s:2}],[],
+    {c:H.map(h=>({v:h,s:3})),ht:32},...d.a.map(sc),
+    [T(''),T('TOTAL'),T(k.goal),T(k.atCut),T(''),T(k.n),T(k.prom),T(k.pas),T(k.det),T(k.detAuto),{v:r1(k.nps),s:11},{v:r1(k.prog),s:11},T(''),T(d.a.reduce((s,x)=>s+x.pos,0)),T(d.a.reduce((s,x)=>s+x.neg,0)),T(d.a.reduce((s,x)=>s+x.mix,0)),T(''),T(d.a.reduce((s,x)=>s+x.online,0)),T('')],
+    [],{c:[{v:EFF_NOTE,s:9}],ht:30},{c:[{v:DISCLAIMER,s:9}],ht:30}];
+  const nE=rows1.length;
+  const s1=sheetXML(rows1,[5,16,7,9,11,10,11,9,11,12,8,13,12,10,10,8,13,11,11],['A1:S1','A2:S2',`A${nE-1}:S${nE-1}`,`A${nE}:S${nE}`],4);
+  const kv=(l,v,s=0)=>[{v:l,s:12},typeof v==='number'?{v:r1(v),s:s||4}:v];
+  const rows2=[[{v:'Resumen del periodo',s:1}],[{v:`${d.period} · corte ${d.cut}`,s:2}],[],
+    [{v:'Mayordomos',s:3},{v:'',s:3}],kv('Meta mensual de promotores',k.goal),kv('Meta al corte',k.atCut),kv('Promotores vinculados',k.prom),kv('Cumplimiento de meta %',k.prog,5),kv('Pasivos',k.pas),kv('Detractores',k.det),kv('Detractores sin validar',k.detAuto),kv('NPS mayordomos',k.nps),kv('Encuestas vinculadas',k.n),[],
+    [{v:'Universo Xhale (Post-Stay)',s:3},{v:'',s:3}],kv('Encuestas Xhale',k.xh),kv('NPS Xhale',k.npsX),kv('NPS hotel completo',k.npsH),kv('Cobertura de mayordomo %',k.cov,5),kv('Programa: experiencia (0–10)',k.pOverall),kv('Programa: valor por dinero (0–10)',k.pValue),[],
+    [{v:'Calidad del dato',s:3},{v:'',s:3}],kv('Encuestas validadas manualmente',k.validated),kv('Pendientes de revisión',k.pend),[],{c:[{v:DISCLAIMER,s:9}],ht:45}];
+  const s2=sheetXML(rows2,[38,60],[`A${rows2.length}:B${rows2.length}`]);
+  const det=detailRows();const s3=sheetXML([{c:det[0].map(h=>({v:h,s:3})),ht:28},...det.slice(1).map(r=>r.map((v,i)=>i===13?{v,s:9}:i===4&&v!==null&&v!==''?Number(v):v))],[11,11,15,9,6,15,7,11,12,11,20,10,11,80,26],[],1);
+  download(`Xhale_Eficiencia_${$('month').value}.xlsx`,buildXLSX([{name:'Eficiencia',xml:s1},{name:'Resumen',xml:s2},{name:'Detalle encuestas',xml:s3}]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+
+/* --- PDF: reporte con formato corporativo, vía "Guardar como PDF" del navegador --- */
+function reportHTML(){const d=effData(),k=d.k,f=v=>fmt(v),pc=x=>{const t=paceTxt(x);return `<span class="tag ${t==='En ritmo'?'g':t==='Cerca'?'y':t==='Bajo ritmo'?'r':''}">${t}</span>`};
+  const kpi=(l,v,s='')=>`<div class="kpi"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
+  const best=d.a.filter(x=>x.eff!==null)[0];
+  return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Xhale Eficiencia ${esc(d.period)}</title><style>
+  @page{size:letter landscape;margin:11mm}*{box-sizing:border-box}body{margin:0;font:9.5pt Calibri,Segoe UI,system-ui,sans-serif;color:#1d2a33;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .top{border-bottom:3px solid #B08D3E;padding-bottom:8px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end}
+  h1{font:600 18pt Georgia,'Goudy Old Style',serif;color:#1F3864;margin:0;letter-spacing:.5px}.sub{color:#B08D3E;font-style:italic;margin-top:3px}.meta{text-align:right;color:#5d6b74;font-size:8.5pt}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-bottom:10px}.kpi{background:#EDE9E6;border-radius:6px;padding:7px 9px}.kpi small{display:block;color:#5d6b74;font-size:7.5pt;text-transform:uppercase;letter-spacing:.3px}.kpi b{display:block;font-size:15pt;color:#1F3864;margin:2px 0}.kpi span{font-size:7.5pt;color:#5d6b74}
+  h2{font:600 11.5pt Georgia,serif;color:#1F3864;margin:10px 0 5px}table{width:100%;border-collapse:collapse}th{background:#1F3864;color:white;font-size:7.8pt;padding:5px 4px;text-align:center;font-weight:600}
+  td{padding:4.5px 4px;border-bottom:1px solid #e1e4e6;text-align:center;font-size:8.8pt}td.l{text-align:left;font-weight:600}tr:nth-child(even) td{background:#f7f5f3}tr.tot td{background:#EDE9E6;font-weight:700;border-top:2px solid #1F3864}
+  .tag{padding:1px 6px;border-radius:4px;font-size:7.8pt;font-weight:600}.g{background:#dcf5e7;color:#08784b}.y{background:#fff0bd;color:#7a5300}.r{background:#ffe1e4;color:#a3202f}
+  .bar{height:5px;background:#e3e6e8;border-radius:3px;margin-top:2px}.bar i{display:block;height:100%;background:#B08D3E;border-radius:3px}.eff{font-weight:700;color:#1F3864}
+  .notes{margin-top:9px;font-size:7.8pt;color:#4d5a62;line-height:1.45}.notes p{margin:3px 0}.warn{border-left:3px solid #B08D3E;padding-left:7px}
+  .next{color:#b82e3b;font-weight:700}
+  </style><body>
+  <div class="top"><div><h1>XHALE · Reporte de eficiencia de mayordomos</h1><div class="sub">BREPC — Breathless Punta Cana · ${esc(d.period)}</div></div><div class="meta">Corte: ${esc(d.cut)} (${d.elapsed}/${d.days} días)<br>Generado: ${esc(d.generated)}<br>Grupo Martinón · Implementación y Procesos</div></div>
+  <div class="kpis">${kpi('Promotores / meta',`${k.prom} / ${k.goal}`,`${f(k.prog)}% · meta al corte ${k.atCut}`)}${kpi('NPS mayordomos',f(k.nps),`${k.n} encuestas vinculadas`)}${kpi('Detractores',k.det,k.detAuto?`${k.detAuto} sin validar`:'validados')}${kpi('NPS Xhale',f(k.npsX),`Hotel completo: ${f(k.npsH)}`)}${kpi('Cobertura mayordomo',k.cov===null?'—':f(k.cov)+'%',`${k.xh} encuestas Xhale`)}${kpi('Programa Xhale',f(k.pOverall),`Valor por dinero: ${f(k.pValue)}`)}</div>
+  <h2>Ranking de eficiencia</h2>
+  <table><tr><th>#</th><th style="text-align:left">Mayordomo</th><th>Meta</th><th>Al corte</th><th>Ritmo</th><th>Encuestas</th><th>Prom.</th><th>Pas.</th><th>Det.</th><th>NPS</th><th>Cumplimiento</th><th>Proyección</th><th>Coment. + / − / mixto</th><th>Valoración +</th><th>Reseñas online</th><th>Eficiencia</th></tr>
+  ${d.a.map((x,i)=>`<tr><td>${i+1}</td><td class="l">${esc(x.p.name)}</td><td>${x.goal}</td><td>${x.atCut}</td><td>${pc(x)}</td><td>${x.n}</td><td>${x.prom}</td><td>${x.pas}</td><td>${x.det}${x.detAuto?`<sup>*</sup>`:''}</td><td>${f(x.nps)}</td><td>${f(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${f(x.proj)}</td><td>${x.pos} / ${x.neg} / ${x.mix}</td><td>${x.q===null?'—':f(x.q)+'%'}</td><td>${x.online}</td><td class="eff">${x.eff===null?'—':f(x.eff)+'%'}</td></tr>`).join('')}
+  <tr class="tot"><td></td><td class="l">TOTAL</td><td>${k.goal}</td><td>${k.atCut}</td><td></td><td>${k.n}</td><td>${k.prom}</td><td>${k.pas}</td><td>${k.det}</td><td>${f(k.nps)}</td><td>${f(k.prog)}%</td><td></td><td>${d.a.reduce((s,x)=>s+x.pos,0)} / ${d.a.reduce((s,x)=>s+x.neg,0)} / ${d.a.reduce((s,x)=>s+x.mix,0)}</td><td></td><td>${d.a.reduce((s,x)=>s+x.online,0)}</td><td></td></tr></table>
+  <div class="notes"><p>${esc(EFF_NOTE)}${k.detAuto?' <sup>*</sup> Incluye detractores asignados automáticamente, pendientes de validación.':''}</p>
+  <p class="warn">${esc(DISCLAIMER)} Validadas manualmente: ${k.validated} encuestas · pendientes de revisión: ${k.pend}.</p>
+  ${best?`<p><b>Mejor eficiencia del periodo:</b> ${esc(best.p.name)} (${f(best.eff)}%). <span class="next">Próximos pasos:</span> validar los ${k.pend} registros pendientes${k.detAuto?`, priorizando ${k.detAuto} detractores auto-asignados`:''}, y solicitar el reporte PMS de asignaciones para medir tasa de respuesta.</p>`:''}</div>
+  </body></html>`}
+function exportPDF(){const html=reportHTML();
+  const fr=document.createElement('iframe');fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(fr);
+  fr.srcdoc=html;fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){const w=window.open('','_blank');if(w){w.document.write(html);w.document.close();w.focus();w.print()}}setTimeout(()=>fr.remove(),60000)};
+  $('status').textContent='Reporte PDF: en la ventana de impresión elige "Guardar como PDF" (orientación horizontal ya configurada).'}
+
+/* ============ Render y eventos ============ */
+function loadInfo(){const l=loads[0],all=Object.values(state.records),last=all.map(r=>r.day).sort().pop()||'—';
+  const y=yesterday(),m=y.slice(0,7),days=new Set(all.filter(r=>r.day.startsWith(m)).map(r=>r.day)),miss=[];
+  for(let d=1;d<=Number(y.slice(-2));d++){const k=m+'-'+String(d).padStart(2,'0');if(!days.has(k))miss.push(d)}
+  return `<span>Última carga: <b>${l?new Date(l.at).toLocaleString('es',{dateStyle:'short',timeStyle:'short'})+' · '+esc(l.by):'—'}</b></span><span>Datos hasta: <b>${last}</b> ${last>=y?pill('Al día','green'):pill('Falta cargar '+(last==='—'?'datos':'desde '+last),'red')}</span>${miss.length&&all.length?`<span>Días del mes sin encuestas: <b class="red">${miss.join(', ')}</b></span>`:''}`}
+function render(){
+  if(!role)return;
+  tabs=role==='admin'?ALL_TABS:['Dashboard','Diario'];if(!tabs.includes(page))page='Dashboard';
+  document.body.classList.toggle('carga',role==='carga');$('loadinfo').innerHTML=loadInfo();
+  const pend=role==='admin'?recs().filter(r=>reasons(r).length).length:0;
+  $('nav').innerHTML=tabs.map(t=>`<button class="${page===t?'active':''}" onclick="go('${t}')">${t}${t==='Por validar'&&pend?`<span class="badge">${pend}</span>`:''}</button>`).join('');
+  const old=Object.values(state.records).some(r=>(r.v||1)<VERSION);
+  $('migr').innerHTML=old?`<div class="notice blue">Hay encuestas importadas con la versión anterior. Vuelve a importar el Excel para activar los indicadores Xhale (las validaciones y planes se conservan).</div>`:'';
+  $('view').innerHTML=(role==='carga'&&page==='Dashboard')?`<div class="panel"><h2>Historial de cargas</h2>${loadTable(10)}</div>`+dashboard():page==='Dashboard'?dashboard():page==='Diario'?daily():page==='Configuración'?config():page==='Planes de acción'?plans():comments();
+  for(const id of ['person','filter','sent'])if($(id))$(id).onchange=()=>{person=$('person').value;filter=$('filter').value;sent=$('sent').value;search=$('search').value;render()};
+  if($('apply'))$('apply').onclick=()=>{search=$('search').value;render()};
+  if($('search'))$('search').onkeydown=e=>{if(e.key==='Enter'){search=e.target.value;render()}}}
+$('month').onchange=()=>{const [y,m]=$('month').value.split('-').map(Number);$('cut').value=$('month').value+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0');render()};
+$('cut').onchange=render;
+$('import').onclick=async()=>{const fs=[...$('file').files];if(!fs.length){$('status').textContent='Selecciona un Excel.';return}
+  $('import').disabled=true;let added=0,updated=0,same=0,skip=0;const put=[],incoming={};
+  try{$('status').textContent='Leyendo archivo…';
+    try{await pull(true)}catch(e){}
+    for(const f of fs){const rs=await parse(f);for(const r of rs){if(r.property&&r.property!=='BREPC'){skip++;continue}incoming[r.id]=r}}
+    if(!Object.keys(incoming).length)throw Error(skip?'El archivo no tiene encuestas de BREPC ('+skip+' de otras propiedades).':'Sin encuestas válidas.');
+    for(const r of Object.values(incoming)){const old=state.records[r.id];if(!old)added++;else if(JSON.stringify(old)===JSON.stringify(r)){same++;continue}else updated++;put.push({id:'rec:'+r.id,data:r})}
+    const last=Object.values({...state.records,...incoming}).map(r=>r.day).sort().pop();
+    const log={at:new Date().toISOString(),by:ROLE_NAME[role],file:fs.map(f=>f.name).join(', '),added,updated,same,skip,last};
+    await sbPut([...put,{id:'load:'+log.at,data:log}],(i,n)=>$('status').textContent=`Subiendo a la nube… ${Math.min(i,put.length)}/${put.length}`);
+    Object.assign(state.records,incoming);loads.unshift(log);save();invalidate();setCut();
+    $('status').innerHTML=`<b class="green">✓ Carga completa.</b> ${added} nuevas · ${updated} actualizadas · ${same} sin cambios${skip?` · ${skip} de otras propiedades omitidas`:''}. Datos hasta ${last}.`;$('file').value='';syncMsg('En línea · carga guardada');render()}
+  catch(e){$('status').innerHTML='<b class="red">Error:</b> '+esc(e.message)+'. No se guardó la carga; inténtalo de nuevo.';render()}finally{$('import').disabled=false}};
+$('backup').onclick=()=>download('xhale_respaldo_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(state),'application/json');
+$('restore').onchange=async()=>{try{const v=JSON.parse(await $('restore').files[0].text());if(!v.people||!v.records||!v.edits)throw Error('Respaldo inválido');
+  if(!confirm('¿Subir este respaldo a la nube? Las encuestas, validaciones y planes del respaldo reemplazan a los que tengan el mismo ID; lo demás se conserva.'))return;
+  const rows=[...Object.entries(v.records).map(([k,d])=>({id:'rec:'+k,data:d})),...Object.entries(v.edits).map(([k,d])=>({id:'edit:'+k,data:d})),...Object.entries(v.actions||{}).map(([k,d])=>({id:'act:'+k,data:d}))];
+  state.people=v.people;state.goals=v.goals||{};state.ignoredNames=v.ignoredNames||[];
+  rows.push({id:'cfg',data:cfgData()});
+  await sbPut(rows,(i,n)=>$('status').textContent=`Restaurando en la nube… ${i}/${n}`);await pull();setCut();render();$('status').textContent='Respaldo restaurado en la nube.'}catch(e){$('status').textContent='Error: '+e.message}finally{$('restore').value=''}};
+/* corte por defecto: ayer (último día cerrado) */
+function setCut(){const y=yesterday(),last=Object.values(state.records).map(r=>r.day).sort().pop();const c=last&&last<y?last:y;$('month').value=c.slice(0,7);$('cut').value=c}
+async function login(){const p=$('pin').value.trim();if(!p)return;$('loginMsg').textContent='Verificando…';$('enter').disabled=true;
+  try{let cfg=null;try{const r=await sbGet('id=eq.cfg');cfg=r[0]?.data}catch(e){throw Error('Sin conexión con la base de datos: '+e.message)}
+    const pins=cfg?.pins||{admin:await sha(DEFAULT_PINS.admin),carga:await sha(DEFAULT_PINS.carga)},h=await sha(p);
+    role=h===pins.admin?'admin':h===pins.carga?'carga':null;if(!role)throw Error('PIN incorrecto');
+    sessionStorage.setItem('xhale-role',role);await enterApp(!cfg)}
+  catch(e){$('loginMsg').textContent=e.message;role=null}finally{$('enter').disabled=false}}
+async function enterApp(firstRun){$('loginMsg').textContent='Cargando datos…';await pull();
+  if(firstRun&&role==='admin'){await pushCfg('Base inicial creada')}
+  $('login').style.display='none';setCut();render()}
+$('enter').onclick=login;$('pin').onkeydown=e=>{if(e.key==='Enter')login()};
+$('logout').onclick=()=>{sessionStorage.removeItem('xhale-role');location.reload()};
+$('refresh').onclick=async()=>{try{await pull();render()}catch(e){syncMsg('⚠ '+e.message,true)}};
+window.addEventListener('focus',async()=>{if(role&&Date.now()-lastPull>120000){try{await pull(true);render()}catch(e){}}});
+(async()=>{const r=sessionStorage.getItem('xhale-role');if(r){role=r;try{await enterApp(false)}catch(e){role=null;sessionStorage.removeItem('xhale-role');$('loginMsg').textContent=e.message}}else $('pin').focus()})();
+</script>
+</html>
