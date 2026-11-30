@@ -308,7 +308,7 @@ const pname=id=>state.people.find(p=>p.id===id)?.name||id;
 function metric(n,v,c='',s=''){return `<div class="metric"><small>${n}</small><b class="${c}">${v}</b><small>${s}</small></div>`}
 function npsOf(list){const n=list.length;if(!n)return null;return (list.filter(r=>r.score>=9).length-list.filter(r=>r.score<=6).length)/n*100}
 function avg(list,k){const v=list.map(r=>r.prog?.[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
-function pace(x){if(!x.atCut)return pill('—','grey');const r=x.prom/x.atCut;return r>=1?pill('En ritmo','green'):r>=.8?pill('Cerca','yellow'):pill('Bajo ritmo','red')}
+function pace(x){const t=paceTxt(x);return pill(t,t==='Meta cumplida'||t==='Llega a la meta'?'green':t==='En riesgo'?'yellow':t==='No llega'?'red':'grey')}
 function selectPerson(){return `<select id="person"><option value="all">Todos los mayordomos</option>${state.people.map(p=>`<option value="${p.id}" ${person===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`}
 function dashboard(){
   const a=rows(),rs=recs(),sum=k=>a.reduce((s,x)=>s+x[k],0),{days,elapsed}=cutInfo(),n=sum('n');
@@ -316,7 +316,7 @@ function dashboard(){
   const xh=post.filter(isXhale),xhAs=xh.filter(r=>links(r).some(l=>l.assigned));
   const pend=rs.filter(r=>reasons(r).length).length,dups=rs.filter(dupOf).length;
   return `<div class="metrics">
-    ${metric('Meta mensual',sum('goal'),'',`Al corte (${elapsed}/${days} días): ${sum('atCut')}`)}
+    ${metric('Meta mensual',sum('goal'),'',`40 promotores por mayordomo · día ${elapsed} de ${days}`)}
     ${metric('Promotores vinculados',sum('prom'),'green',fmt(sum('goal')?sum('prom')/sum('goal')*100:0)+'% de meta')}
     ${metric('Pasivos',sum('pas'),'yellow')}
     ${metric('Detractores',sum('det'),'red',sum('detAuto')?sum('detAuto')+' sin validar':'')}
@@ -333,10 +333,10 @@ function dashboard(){
     ${metric('Reseñas online',rs.filter(r=>!r.post).length-dups,'',dups+' duplicadas excluidas')}
   </div><p class="muted">Encuesta Xhale = respondió el módulo del programa (Overall Experience / Value for money), menciona Xhale o tiene un mayordomo vinculado. La cobertura indica qué parte del universo Xhale ya se puede atribuir; mientras no haya asignaciones PMS es la principal limitación del piloto.</p></div>
   <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
-  <div class="scroll"><table><thead><tr>${['Mayordomo','Meta','Meta al corte','Ritmo','Encuestas','Promotores','Pasivos','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
-  ${a.map(x=>`<tr><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${x.atCut}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
+  <div class="scroll"><table><thead><tr>${['Mayordomo','Meta','Estado','Encuestas','Promotores','Pasivos','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
+  ${a.map(x=>`<tr><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
   </tbody></table></div>
-  <p class="muted">Eficiencia provisional = 40% cumplimiento (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva. NPS: solo Post-Stay con un responsable vinculado (auto o validado). Valoraciones: incluyen reseñas online sin duplicados y excluyen menciones de "posible otro puesto". Ritmo: promotores vs meta prorrateada al corte. Las metas no compensan excedentes de otros.</p></div>`}
+  <p class="muted">Eficiencia provisional = 40% cumplimiento (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva. NPS: solo Post-Stay con un responsable vinculado (auto o validado). Valoraciones: incluyen reseñas online sin duplicados y excluyen menciones de "posible otro puesto". Estado: compara la proyección de promotores al cierre del mes contra la meta de 40 (En riesgo = proyección entre 80% y 99% de la meta). Las metas no compensan excedentes de otros.</p></div>`}
 function go(t){page=t;person='all';filter='all';sent='all';search='';queue='all';render()}
 function openPerson(id){person=id;page='Comentarios';render()}
 function daily(){const rs=recs().filter(r=>r.post&&r.score!==null),{days}=cutInfo(),by={};
@@ -427,7 +427,7 @@ function loadTable(n){return loads.length?`<div class="scroll"><table><tr><th>Fe
 function addPerson(name){saveConfig(false);state.people.push({id:'M'+Date.now(),name,aliases:name,goal:40,active:true});save();invalidate();pushCfg('Colaborador agregado');render()}
 function saveConfig(refresh=true){for(const p of state.people){if(!$('n'+p.id))continue;p.name=$('n'+p.id).value.trim()||p.name;p.aliases=$('a'+p.id).value.trim()||p.name;state.goals[$('month').value+'|'+p.id]=Math.max(1,Number($('g'+p.id).value)||40);p.active=$('s'+p.id).checked}save();invalidate();if(refresh){pushCfg();render()}}
 const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
-function exportCSV(){const a=rows();download('Xhale_scorecard_'+$('month').value+'.csv',csv([['Mayordomo','Meta','Meta al corte','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia %'],...a.map(x=>[x.p.name,x.goal,x.atCut,x.prom,x.pas,x.det,x.detAuto,fmt(x.nps),fmt(x.progress),fmt(x.proj),x.pos,x.neg,x.mix,x.online,fmt(x.eff)])]),'text/csv')}
+function exportCSV(){const a=rows();download('Xhale_scorecard_'+$('month').value+'.csv',csv([['Mayordomo','Meta','Estado','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia %'],...a.map(x=>[x.p.name,x.goal,paceTxt(x),x.prom,x.pas,x.det,x.detAuto,fmt(x.nps),fmt(x.progress),fmt(x.proj),x.pos,x.neg,x.mix,x.online,fmt(x.eff)])]),'text/csv')}
 function detailRows(){const out=[['ID','Fecha','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
   for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
     for(const x of l)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
@@ -450,8 +450,9 @@ function effData(){
        xh:xh.length,npsX:npsOf(xh),npsH:npsOf(post),cov:xh.length?xhAs.length/xh.length*100:null,
        pOverall:avg(xh,'overall'),pValue:avg(xh,'value'),pend:rs.filter(r=>reasons(r).length).length,
        validated:rs.filter(r=>state.edits[r.id]).length}}}
-const paceTxt=x=>!x.atCut?'—':x.prom/x.atCut>=1?'En ritmo':x.prom/x.atCut>=.8?'Cerca':'Bajo ritmo';
-const EFF_NOTE='Eficiencia provisional = 40% cumplimiento de meta (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva de comentarios. NPS: solo encuestas Post-Stay con un mayordomo responsable vinculado (automático o validado). Ritmo: promotores vs meta prorrateada al corte.';
+/* Estado frente a la meta fija del mes (40): según promotores logrados y proyección al cierre */
+const paceTxt=x=>x.prom>=x.goal?'Meta cumplida':x.proj===null?'—':x.proj>=x.goal?'Llega a la meta':x.proj>=x.goal*.8?'En riesgo':'No llega';
+const EFF_NOTE='Eficiencia provisional = 40% cumplimiento de meta (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva de comentarios. NPS: solo encuestas Post-Stay con un mayordomo responsable vinculado (automático o validado). Estado: proyección de promotores al cierre del mes contra la meta fija de 40.';
 const DISCLAIMER='Piloto sin asignaciones PMS: los resultados corresponden a encuestas vinculadas por mención o validación manual, no a todos los huéspedes atendidos. Los detractores auto-asignados y las menciones ambiguas deben validarse. No utilizar para incentivos sin revisión.';
 
 /* --- XLSX nativo: ZIP sin compresión + SpreadsheetML --- */
@@ -498,18 +499,18 @@ function buildXLSX(sheets){
    ['xl/styles.xml',STYLES],...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,s.xml])];
   return zip(files)}
 function exportXLSX(){const d=effData(),k=d.k,N=v=>({v:r1(v),s:4}),P=v=>({v:r1(v),s:5});
-  const H=['#','Mayordomo','Meta','Meta al corte','Ritmo','Encuestas','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección cierre','Positivos','Negativos','Mixtos','Valoración positiva %','Reseñas online','Eficiencia %'];
-  const sc=(x,i)=>{const pc=paceTxt(x);return[i+1,x.p.name,x.goal,x.atCut,{v:pc,s:pc==='En ritmo'?6:pc==='Cerca'?7:pc==='Bajo ritmo'?8:0},x.n,{v:x.prom,s:6},{v:x.pas,s:7},{v:x.det,s:8},x.detAuto,N(x.nps),P(x.progress),N(x.proj),x.pos,x.neg,x.mix,P(x.q),x.online,{v:r1(x.eff),s:5}]};
+  const H=['#','Mayordomo','Meta','Estado','Encuestas','Promotores','Pasivos','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección cierre','Positivos','Negativos','Mixtos','Valoración positiva %','Reseñas online','Eficiencia %'];
+  const sc=(x,i)=>{const pc=paceTxt(x);return[i+1,x.p.name,x.goal,{v:pc,s:pc==='Meta cumplida'||pc==='Llega a la meta'?6:pc==='En riesgo'?7:pc==='No llega'?8:0},x.n,{v:x.prom,s:6},{v:x.pas,s:7},{v:x.det,s:8},x.detAuto,N(x.nps),P(x.progress),N(x.proj),x.pos,x.neg,x.mix,P(x.q),x.online,{v:r1(x.eff),s:5}]};
   const T=v=>({v,s:10});
   const rows1=[[{v:'XHALE · Reporte de eficiencia de mayordomos',s:1}],[{v:`BREPC — Breathless Punta Cana · ${d.period} · corte ${d.cut} (${d.elapsed}/${d.days} días) · generado ${d.generated}`,s:2}],[],
     {c:H.map(h=>({v:h,s:3})),ht:32},...d.a.map(sc),
-    [T(''),T('TOTAL'),T(k.goal),T(k.atCut),T(''),T(k.n),T(k.prom),T(k.pas),T(k.det),T(k.detAuto),{v:r1(k.nps),s:11},{v:r1(k.prog),s:11},T(''),T(d.a.reduce((s,x)=>s+x.pos,0)),T(d.a.reduce((s,x)=>s+x.neg,0)),T(d.a.reduce((s,x)=>s+x.mix,0)),T(''),T(d.a.reduce((s,x)=>s+x.online,0)),T('')],
+    [T(''),T('TOTAL'),T(k.goal),T(''),T(k.n),T(k.prom),T(k.pas),T(k.det),T(k.detAuto),{v:r1(k.nps),s:11},{v:r1(k.prog),s:11},T(''),T(d.a.reduce((s,x)=>s+x.pos,0)),T(d.a.reduce((s,x)=>s+x.neg,0)),T(d.a.reduce((s,x)=>s+x.mix,0)),T(''),T(d.a.reduce((s,x)=>s+x.online,0)),T('')],
     [],{c:[{v:EFF_NOTE,s:9}],ht:30},{c:[{v:DISCLAIMER,s:9}],ht:30}];
   const nE=rows1.length;
-  const s1=sheetXML(rows1,[5,16,7,9,11,10,11,9,11,12,8,13,12,10,10,8,13,11,11],['A1:S1','A2:S2',`A${nE-1}:S${nE-1}`,`A${nE}:S${nE}`],4);
+  const s1=sheetXML(rows1,[5,16,7,15,10,11,9,11,12,8,13,12,10,10,8,13,11,11],['A1:R1','A2:R2',`A${nE-1}:R${nE-1}`,`A${nE}:R${nE}`],4);
   const kv=(l,v,s=0)=>[{v:l,s:12},typeof v==='number'?{v:r1(v),s:s||4}:v];
   const rows2=[[{v:'Resumen del periodo',s:1}],[{v:`${d.period} · corte ${d.cut}`,s:2}],[],
-    [{v:'Mayordomos',s:3},{v:'',s:3}],kv('Meta mensual de promotores',k.goal),kv('Meta al corte',k.atCut),kv('Promotores vinculados',k.prom),kv('Cumplimiento de meta %',k.prog,5),kv('Pasivos',k.pas),kv('Detractores',k.det),kv('Detractores sin validar',k.detAuto),kv('NPS mayordomos',k.nps),kv('Encuestas vinculadas',k.n),[],
+    [{v:'Mayordomos',s:3},{v:'',s:3}],kv('Meta mensual de promotores',k.goal),kv('Promotores vinculados',k.prom),kv('Cumplimiento de meta %',k.prog,5),kv('Pasivos',k.pas),kv('Detractores',k.det),kv('Detractores sin validar',k.detAuto),kv('NPS mayordomos',k.nps),kv('Encuestas vinculadas',k.n),[],
     [{v:'Universo Xhale (Post-Stay)',s:3},{v:'',s:3}],kv('Encuestas Xhale',k.xh),kv('NPS Xhale',k.npsX),kv('NPS hotel completo',k.npsH),kv('Cobertura de mayordomo %',k.cov,5),kv('Programa: experiencia (0–10)',k.pOverall),kv('Programa: valor por dinero (0–10)',k.pValue),[],
     [{v:'Calidad del dato',s:3},{v:'',s:3}],kv('Encuestas validadas manualmente',k.validated),kv('Pendientes de revisión',k.pend),[],{c:[{v:DISCLAIMER,s:9}],ht:45}];
   const s2=sheetXML(rows2,[38,60],[`A${rows2.length}:B${rows2.length}`]);
@@ -517,7 +518,7 @@ function exportXLSX(){const d=effData(),k=d.k,N=v=>({v:r1(v),s:4}),P=v=>({v:r1(v
   download(`Xhale_Eficiencia_${$('month').value}.xlsx`,buildXLSX([{name:'Eficiencia',xml:s1},{name:'Resumen',xml:s2},{name:'Detalle encuestas',xml:s3}]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 
 /* --- PDF: reporte con formato corporativo, vía "Guardar como PDF" del navegador --- */
-function reportHTML(){const d=effData(),k=d.k,f=v=>fmt(v),pc=x=>{const t=paceTxt(x);return `<span class="tag ${t==='En ritmo'?'g':t==='Cerca'?'y':t==='Bajo ritmo'?'r':''}">${t}</span>`};
+function reportHTML(){const d=effData(),k=d.k,f=v=>fmt(v),pc=x=>{const t=paceTxt(x);return `<span class="tag ${t==='Meta cumplida'||t==='Llega a la meta'?'g':t==='En riesgo'?'y':t==='No llega'?'r':''}">${t}</span>`};
   const kpi=(l,v,s='')=>`<div class="kpi"><small>${l}</small><b>${v}</b><span>${s}</span></div>`;
   const best=d.a.filter(x=>x.eff!==null)[0];
   return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Xhale Eficiencia ${esc(d.period)}</title><style>
@@ -533,11 +534,11 @@ function reportHTML(){const d=effData(),k=d.k,f=v=>fmt(v),pc=x=>{const t=paceTxt
   .next{color:#b82e3b;font-weight:700}
   </style><body>
   <div class="top"><div><h1>XHALE · Reporte de eficiencia de mayordomos</h1><div class="sub">BREPC — Breathless Punta Cana · ${esc(d.period)}</div></div><div class="meta">Corte: ${esc(d.cut)} (${d.elapsed}/${d.days} días)<br>Generado: ${esc(d.generated)}<br>Grupo Martinón · Implementación y Procesos</div></div>
-  <div class="kpis">${kpi('Promotores / meta',`${k.prom} / ${k.goal}`,`${f(k.prog)}% · meta al corte ${k.atCut}`)}${kpi('NPS mayordomos',f(k.nps),`${k.n} encuestas vinculadas`)}${kpi('Detractores',k.det,k.detAuto?`${k.detAuto} sin validar`:'validados')}${kpi('NPS Xhale',f(k.npsX),`Hotel completo: ${f(k.npsH)}`)}${kpi('Cobertura mayordomo',k.cov===null?'—':f(k.cov)+'%',`${k.xh} encuestas Xhale`)}${kpi('Programa Xhale',f(k.pOverall),`Valor por dinero: ${f(k.pValue)}`)}</div>
+  <div class="kpis">${kpi('Promotores / meta',`${k.prom} / ${k.goal}`,`${f(k.prog)}% · meta fija 40 por mayordomo`)}${kpi('NPS mayordomos',f(k.nps),`${k.n} encuestas vinculadas`)}${kpi('Detractores',k.det,k.detAuto?`${k.detAuto} sin validar`:'validados')}${kpi('NPS Xhale',f(k.npsX),`Hotel completo: ${f(k.npsH)}`)}${kpi('Cobertura mayordomo',k.cov===null?'—':f(k.cov)+'%',`${k.xh} encuestas Xhale`)}${kpi('Programa Xhale',f(k.pOverall),`Valor por dinero: ${f(k.pValue)}`)}</div>
   <h2>Ranking de eficiencia</h2>
-  <table><tr><th>#</th><th style="text-align:left">Mayordomo</th><th>Meta</th><th>Al corte</th><th>Ritmo</th><th>Encuestas</th><th>Prom.</th><th>Pas.</th><th>Det.</th><th>NPS</th><th>Cumplimiento</th><th>Proyección</th><th>Coment. + / − / mixto</th><th>Valoración +</th><th>Reseñas online</th><th>Eficiencia</th></tr>
-  ${d.a.map((x,i)=>`<tr><td>${i+1}</td><td class="l">${esc(x.p.name)}</td><td>${x.goal}</td><td>${x.atCut}</td><td>${pc(x)}</td><td>${x.n}</td><td>${x.prom}</td><td>${x.pas}</td><td>${x.det}${x.detAuto?`<sup>*</sup>`:''}</td><td>${f(x.nps)}</td><td>${f(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${f(x.proj)}</td><td>${x.pos} / ${x.neg} / ${x.mix}</td><td>${x.q===null?'—':f(x.q)+'%'}</td><td>${x.online}</td><td class="eff">${x.eff===null?'—':f(x.eff)+'%'}</td></tr>`).join('')}
-  <tr class="tot"><td></td><td class="l">TOTAL</td><td>${k.goal}</td><td>${k.atCut}</td><td></td><td>${k.n}</td><td>${k.prom}</td><td>${k.pas}</td><td>${k.det}</td><td>${f(k.nps)}</td><td>${f(k.prog)}%</td><td></td><td>${d.a.reduce((s,x)=>s+x.pos,0)} / ${d.a.reduce((s,x)=>s+x.neg,0)} / ${d.a.reduce((s,x)=>s+x.mix,0)}</td><td></td><td>${d.a.reduce((s,x)=>s+x.online,0)}</td><td></td></tr></table>
+  <table><tr><th>#</th><th style="text-align:left">Mayordomo</th><th>Meta</th><th>Estado</th><th>Encuestas</th><th>Prom.</th><th>Pas.</th><th>Det.</th><th>NPS</th><th>Cumplimiento</th><th>Proyección</th><th>Coment. + / − / mixto</th><th>Valoración +</th><th>Reseñas online</th><th>Eficiencia</th></tr>
+  ${d.a.map((x,i)=>`<tr><td>${i+1}</td><td class="l">${esc(x.p.name)}</td><td>${x.goal}</td><td>${pc(x)}</td><td>${x.n}</td><td>${x.prom}</td><td>${x.pas}</td><td>${x.det}${x.detAuto?`<sup>*</sup>`:''}</td><td>${f(x.nps)}</td><td>${f(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${f(x.proj)}</td><td>${x.pos} / ${x.neg} / ${x.mix}</td><td>${x.q===null?'—':f(x.q)+'%'}</td><td>${x.online}</td><td class="eff">${x.eff===null?'—':f(x.eff)+'%'}</td></tr>`).join('')}
+  <tr class="tot"><td></td><td class="l">TOTAL</td><td>${k.goal}</td><td></td><td>${k.n}</td><td>${k.prom}</td><td>${k.pas}</td><td>${k.det}</td><td>${f(k.nps)}</td><td>${f(k.prog)}%</td><td></td><td>${d.a.reduce((s,x)=>s+x.pos,0)} / ${d.a.reduce((s,x)=>s+x.neg,0)} / ${d.a.reduce((s,x)=>s+x.mix,0)}</td><td></td><td>${d.a.reduce((s,x)=>s+x.online,0)}</td><td></td></tr></table>
   <div class="notes"><p>${esc(EFF_NOTE)}${k.detAuto?' <sup>*</sup> Incluye detractores asignados automáticamente, pendientes de validación.':''}</p>
   <p class="warn">${esc(DISCLAIMER)} Validadas manualmente: ${k.validated} encuestas · pendientes de revisión: ${k.pend}.</p>
   ${best?`<p><b>Mejor eficiencia del periodo:</b> ${esc(best.p.name)} (${f(best.eff)}%). <span class="next">Próximos pasos:</span> validar los ${k.pend} registros pendientes${k.detAuto?`, priorizando ${k.detAuto} detractores auto-asignados`:''}, y solicitar el reporte PMS de asignaciones para medir tasa de respuesta.</p>`:''}</div>
