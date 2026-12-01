@@ -60,11 +60,28 @@ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const KEY='xhale-pilot-v1', VERSION=2;
 
 /* ============ Maestro inicial ============ */
+/* Maestro oficial de mayordomos (lista de Mayordomía, nov 2026). Los ID se conservan para no perder validaciones. */
+const ROSTER_V=3;
 const DEFAULT_PEOPLE=[
- ['Willy','Willy,Willie,Willi,Wily'],['Kelly','Kelly,Kelley,Kely'],['Emilio','Emilio,Emelio,Amelio'],
- ['Manuel','Manuel,Manuel Almonte'],['Griselda','Griselda,Gricelda,Gigi,GiGi'],['Joel','Joel'],
- ['Iván','Iván,Ivan'],['Alexander','Alexander,Alex'],['Onal','Onal'],['Yimi','Yimi,Jimi,Yimy']
-].map(([name,aliases],i)=>({id:'M'+(i+1),name,aliases,goal:40,active:true}));
+ ['M6','Joel Ortiz','Joel,Joel Ortiz'],
+ ['M3','Emilio Castillo','Emilio,Emelio,Amelio,Emilio Castillo'],
+ ['M10','Yimi Ramos','Yimi,Jimi,Yimy,Yimi Ramos'],
+ ['M12','Elis Cedeño','Elis,Elis Cedeño,Elys'],
+ ['M11','Gliny Gimenez','Gliny,Glinny,Gliney,Gliny Gimenez,Gliny Jimenez'],
+ ['M7','Iván Gimenez','Iván,Ivan,Iván Gimenez,Ivan Jimenez'],
+ ['M8','Alexander Ventura','Alexander,Alex,Alexander Ventura'],
+ ['M4','Manuel Almonte','Manuel,Manuel Almonte'],
+ ['M5','Griselda Gracia','Griselda,Gricelda,Gigi,GiGi,Griselda Gracia,Griselda Garcia'],
+ ['M9','Onal Pool','Onal,Onal Pool'],
+ ['M1','Willy Carthy','Willy,Willie,Willi,Wily,Willy Carthy,Willy Carty'],
+ ['M2','Kelly Rondon','Kelly,Kelley,Kely,Kelly Rondon,Kelly Rondón,Kelly Ronndon']
+].map(([id,name,aliases])=>({id,name,aliases,goal:40,active:true}));
+/* Aplica el maestro oficial sobre una configuración existente: actualiza nombres, suma alias, agrega nuevos y ordena */
+function applyRoster(){const out=[];
+  for(const d of DEFAULT_PEOPLE){const p=state.people.find(x=>x.id===d.id);
+    if(p){const set=new Set(p.aliases.split(',').map(a=>a.trim()).filter(Boolean));d.aliases.split(',').forEach(a=>set.add(a));p.name=d.name;p.aliases=[...set].join(',');out.push(p)}else out.push({...d})}
+  for(const p of state.people)if(!out.includes(p))out.push(p);
+  state.people=out;state.rosterV=ROSTER_V}
 
 let state={v:VERSION,people:DEFAULT_PEOPLE,records:{},edits:{},actions:{},goals:{},ignoredNames:[]};
 let migrated=false;
@@ -99,7 +116,7 @@ async function sbPut(rows,progress){const now=new Date().toISOString();
 async function sbDel(filter){const r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?${filter}`,{method:'DELETE',headers:sbH()});if(!r.ok)throw Error('Supabase '+r.status)}
 let role=null,lastPull=0,loads=[];
 const ROLE_NAME={admin:'Administración',carga:'Mayordomía (carga)'};
-const cfgData=()=>({people:state.people,goals:state.goals,ignoredNames:state.ignoredNames,pins:state.pins});
+const cfgData=()=>({people:state.people,goals:state.goals,ignoredNames:state.ignoredNames,pins:state.pins,rosterV:state.rosterV});
 async function cloud(fn,okMsg){try{await fn();if(okMsg)syncMsg(okMsg);return true}catch(e){syncMsg('⚠ No se guardó en la nube: '+e.message,true);alert('No se pudo guardar en la nube: '+e.message+'\nRevisa la conexión e inténtalo de nuevo.');return false}}
 function syncMsg(t,err){$('sync').innerHTML=(err?'<b style="color:#ffb3bb">':'<b>')+esc(t)+'</b> · '+esc(ROLE_NAME[role]||'')}
 async function pull(silent){
@@ -108,7 +125,7 @@ async function pull(silent){
   for(const {id,data} of rows){const [k,...rest]=id.split(':'),key=rest.join(':');
     if(id==='cfg')cfg=data;else if(k==='rec')st.records[key]=data;else if(k==='edit')st.edits[key]=data;else if(k==='act')st.actions[key]=data;else if(k==='load')loads.push(data)}
   loads.sort((a,b)=>b.at.localeCompare(a.at));
-  Object.assign(state,st);if(cfg){state.people=cfg.people||state.people;state.goals=cfg.goals||{};state.ignoredNames=cfg.ignoredNames||[];state.pins=cfg.pins||state.pins}
+  Object.assign(state,st);if(cfg){state.people=cfg.people||state.people;state.goals=cfg.goals||{};state.ignoredNames=cfg.ignoredNames||[];state.pins=cfg.pins||state.pins;state.rosterV=cfg.rosterV||0}
   save();invalidate();lastPull=Date.now();syncMsg('En línea · actualizado '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}));return rows.length}
 /* PIN: se guarda como hash en la fila cfg; se cambia en Configuración */
 const DEFAULT_PINS={admin:'2403',carga:'1234'};
@@ -596,7 +613,7 @@ async function login(){const p=$('pin').value.trim();if(!p)return;$('loginMsg').
     sessionStorage.setItem('xhale-role',role);await enterApp(!cfg)}
   catch(e){$('loginMsg').textContent=e.message;role=null}finally{$('enter').disabled=false}}
 async function enterApp(firstRun){$('loginMsg').textContent='Cargando datos…';await pull();
-  if(firstRun&&role==='admin'){await pushCfg('Base inicial creada')}
+  if(role==='admin'&&(firstRun||(state.rosterV||0)<ROSTER_V)){applyRoster();invalidate();await pushCfg('Maestro de mayordomos actualizado')}
   $('login').style.display='none';setCut();render()}
 $('enter').onclick=login;$('pin').onkeydown=e=>{if(e.key==='Enter')login()};
 $('logout').onclick=()=>{sessionStorage.removeItem('xhale-role');location.reload()};
