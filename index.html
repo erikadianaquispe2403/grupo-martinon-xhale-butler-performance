@@ -349,7 +349,7 @@ function dashboard(){
     ${metric('Programa: valor por dinero',fmt(avg(xh,'value')),'',`Amenidades ${fmt(avg(xh,'amen'))} · Exclusividad ${fmt(avg(xh,'excl'))}`)}
     ${metric('Reseñas online',rs.filter(r=>!r.post).length-dups,'',dups+' duplicadas excluidas')}
   </div><p class="muted">Encuesta Xhale = respondió el módulo del programa (Overall Experience / Value for money), menciona Xhale o tiene un mayordomo vinculado. La cobertura indica qué parte del universo Xhale ya se puede atribuir; mientras no haya asignaciones PMS es la principal limitación del piloto.</p></div>
-  <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
+  <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin primary" onclick="exportPNG()">⬇ Reporte eficiencia imagen</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
   <div class="scroll"><table><thead><tr>${['Mayordomo','Meta','Estado','Encuestas','Promotores','Pasivos','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
   ${a.map(x=>`<tr><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
   </tbody></table></div>
@@ -564,6 +564,20 @@ function exportPDF(){const html=reportHTML();
   const fr=document.createElement('iframe');fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(fr);
   fr.srcdoc=html;fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){const w=window.open('','_blank');if(w){w.document.write(html);w.document.close();w.focus();w.print()}}setTimeout(()=>fr.remove(),60000)};
   $('status').textContent='Reporte PDF: en la ventana de impresión elige "Guardar como PDF" (orientación horizontal ya configurada).'}
+
+/* --- Imagen PNG del reporte (para WhatsApp / presentaciones): HTML → SVG → canvas, sin librerías --- */
+async function exportPNG(){const W=1500,SCALE=2;$('status').textContent='Generando imagen…';
+  try{const fr=document.createElement('iframe');fr.style.cssText=`position:fixed;left:-99999px;top:0;width:${W}px;height:800px;border:0`;document.body.appendChild(fr);
+    const doc=fr.contentDocument;doc.open();doc.write(reportHTML().replace('<body>','<body style="padding:28px 34px;background:#fff">'));doc.close();
+    await new Promise(r=>setTimeout(r,150));const H=Math.ceil(doc.documentElement.scrollHeight)+10;
+    const css=[...doc.querySelectorAll('style')].map(x=>x.textContent).join('\n');
+    const body=new XMLSerializer().serializeToString(doc.body);fr.remove();
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="100%" height="100%"><html xmlns="http://www.w3.org/1999/xhtml"><head><style>${css.replace(/@page[^}]*}/g,'').replace(/[<&]/g,c=>c==='<'?'&lt;':'&amp;')}</style></head>${body}</html></foreignObject></svg>`;
+    const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
+    const cv=document.createElement('canvas');cv.width=W*SCALE;cv.height=H*SCALE;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.scale(SCALE,SCALE);g.drawImage(img,0,0);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));download(`Xhale_Eficiencia_${$('cut').value}.png`,blob,'image/png');
+    $('status').textContent='Imagen descargada.'}
+  catch(e){$('status').textContent='No se pudo generar la imagen: '+e.message}}
 
 /* ============ Render y eventos ============ */
 function loadInfo(){const l=loads[0],all=Object.values(state.records),last=all.map(r=>r.day).sort().pop()||'—';
