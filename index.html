@@ -328,7 +328,7 @@ function avg(list,k){const v=list.map(r=>r.prog?.[k]).filter(x=>x!=null);return 
 function pace(x){const t=paceTxt(x);return pill(t,t==='Meta cumplida'||t==='Llega a la meta'?'green':t==='En riesgo'?'yellow':t==='No llega'?'red':'grey')}
 function selectPerson(){return `<select id="person"><option value="all">Todos los mayordomos</option>${state.people.map(p=>`<option value="${p.id}" ${person===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`}
 function dashboard(){
-  const a=rows(),rs=recs(),sum=k=>a.reduce((s,x)=>s+x[k],0),{days,elapsed}=cutInfo(),n=sum('n');
+  const a=ranked(rows()),rs=recs(),sum=k=>a.reduce((s,x)=>s+x[k],0),{days,elapsed}=cutInfo(),n=sum('n');
   const post=rs.filter(r=>r.post&&r.score!==null);
   const xh=post.filter(isXhale),xhAs=xh.filter(r=>links(r).some(l=>l.assigned));
   const pend=rs.filter(r=>reasons(r).length).length,dups=rs.filter(dupOf).length;
@@ -351,8 +351,8 @@ function dashboard(){
   </div><p class="muted">Encuesta Xhale = respondió el módulo del programa (Overall Experience / Value for money), menciona Xhale o tiene un mayordomo vinculado. La cobertura indica qué parte del universo Xhale ya se puede atribuir; mientras no haya asignaciones PMS es la principal limitación del piloto.</p></div>
   <div class="panel"><h2>Cumplimiento de meta por mayordomo</h2>${chartHTML(a)}</div>
   <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin primary" onclick="exportPNG()">⬇ Reporte eficiencia imagen</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
-  <div class="scroll"><table><thead><tr>${['Mayordomo','Meta','Estado','Encuestas','Promotores','Neutrales','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
-  ${a.map(x=>`<tr><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
+  <div class="scroll"><table><thead><tr>${['#','Mayordomo','Meta','Estado','Encuestas','Promotores','Neutrales','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
+  ${a.map(x=>`<tr><td>${rankNum(x)}</td><td>${role==='admin'?`<button onclick="openPerson('${x.p.id}')">${esc(x.p.name)}</button>`:`<b>${esc(x.p.name)}</b>`}</td><td>${x.goal}</td><td>${pace(x)}</td><td>${x.n}</td><td>${pill(x.prom,'green')}</td><td>${pill(x.pas,'yellow')}</td><td>${pill(x.det,'red')}${x.detAuto?`<br><small>${x.detAuto} sin validar</small>`:''}</td><td>${fmt(x.nps)}</td><td>${fmt(x.progress)}%<div class="bar"><i style="width:${Math.min(100,x.progress)}%"></i></div></td><td>${Math.max(0,x.goal-x.prom)}</td><td>${fmt(x.proj)}</td><td class="green">${x.pos}</td><td class="red">${x.neg}</td><td class="yellow">${x.mix}</td><td>${x.online}</td><td>${fmt(x.eff)}${x.eff===null?'':'%'}</td><td>${x.review}</td></tr>`).join('')}
   </tbody></table></div>
   <p class="muted">Eficiencia provisional = 40% cumplimiento (máx. 100) + 30% NPS (mín. 0) + 30% valoración positiva. NPS: solo Post-Stay con un responsable vinculado (auto o validado). Valoraciones: incluyen reseñas online sin duplicados y excluyen menciones de "posible otro puesto". Estado: compara la proyección de promotores al cierre del mes contra la meta de 40 (En riesgo = proyección entre 80% y 99% de la meta). Las metas no compensan excedentes de otros.</p></div>`}
 function go(t){page=t;person='all';filter='all';sent='all';search='';queue='all';render()}
@@ -568,22 +568,29 @@ function exportPDF(){const html=reportHTML();
   fr.srcdoc=html;fr.onload=()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){const w=window.open('','_blank');if(w){w.document.write(html);w.document.close();w.focus();w.print()}}setTimeout(()=>fr.remove(),60000)};
   $('status').textContent='Reporte PDF: en la ventana de impresión elige "Guardar como PDF" (orientación horizontal ya configurada).'}
 
+/* --- Ranking por promotores: mayor a menor; empate → menos detractores → más encuestas; mismo nº de promotores = misma posición --- */
+function ranked(list){const a=[...list].sort((x,y)=>y.prom-x.prom||x.det-y.det||(y.prom+y.pas+y.det)-(x.prom+x.pas+x.det)||x.p.name.localeCompare(y.p.name));
+  a.forEach((x,i)=>{x.rank=i&&a[i-1].prom===x.prom?a[i-1].rank:i+1});const n=a.length,lastRanks=new Set(a.slice(-3).map(x=>x.rank));
+  a.forEach(x=>{x.top=x.rank<=3&&x.prom>0;x.low=n>6&&!x.top&&lastRanks.has(x.rank)});return a}
+const rankTag=x=>x.top?`<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#F3E6C4;color:#7a5a14;font-size:10px;font-weight:800;letter-spacing:.3px">TOP</span>`:x.low?`<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#FBE0E3;color:#a3202f;font-size:10px;font-weight:800;letter-spacing:.3px">BAJO</span>`:'';
+const rankNum=x=>`<span style="display:inline-block;width:26px;height:22px;line-height:22px;text-align:center;border-radius:5px;margin-right:8px;font-size:12px;font-weight:800;${x.top?'background:#B08D3E;color:#fff':x.low?'background:#D2414F;color:#fff':'background:#E4E9EC;color:#334'}">${x.rank}</span>`;
 /* --- Gráfico de barras: promotores / neutrales / detractores contra la meta de 40 (estilos en línea: sirve en app, PDF e imagen) --- */
 function chartHTML(list,opt={}){
   const goal=Math.max(...list.map(x=>x.goal),40),max=Math.max(goal,...list.map(x=>x.prom+x.pas+x.det)),top=Math.ceil(max/10)*10,pc=v=>(v/top*100).toFixed(2)+'%';
-  const C={p:'#2E9E6A',n:'#E3B33C',d:'#D2414F',goal:'#1F3864'},NAME=opt.compact?150:190,TOT=54,LBL=NAME+TOT;
+  const C={p:'#2E9E6A',n:'#E3B33C',d:'#D2414F',goal:'#1F3864'},NAME=opt.compact?210:250,TOT=54,LBL=NAME+TOT;
   const seg=(v,c,t)=>v?`<div title="${t}: ${v}" style="width:${pc(v)};background:${c};height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;overflow:hidden">${v/top>.02?v:''}</div>`:'';
   const ticks=[];for(let t=0;t<=top;t+=10)ticks.push(t);
-  const sorted=[...list].sort((a,b)=>b.prom-a.prom||(b.prom+b.pas+b.det)-(a.prom+a.pas+a.det));
+  const sorted=ranked(list);
   return `<div style="font-family:inherit;color:#1d2a33">
   <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;margin:0 0 10px ${NAME}px;color:#4d5a62">
+    <span>Posición por promotores: <b style="color:#7a5a14">TOP 3</b> · <b style="color:#a3202f">3 más bajos</b></span>
     <span><b style="display:inline-block;background:#1F3864;color:#fff;border-radius:9px;padding:0 6px;font-size:10.5px">N</b> Total encuestas</span>
     <span><i style="display:inline-block;width:11px;height:11px;border-radius:2px;background:${C.p};vertical-align:-1px"></i> Promotores (9–10)</span>
     <span><i style="display:inline-block;width:11px;height:11px;border-radius:2px;background:${C.n};vertical-align:-1px"></i> Neutrales (7–8)</span>
     <span><i style="display:inline-block;width:11px;height:11px;border-radius:2px;background:${C.d};vertical-align:-1px"></i> Detractores (0–6)</span>
     <span><i style="display:inline-block;width:2px;height:12px;background:${C.goal};vertical-align:-2px"></i> Meta ${goal} promotores</span></div>
   ${sorted.map(x=>`<div style="display:flex;align-items:center;margin:5px 0">
-    <div style="width:${NAME}px;flex:none;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px">${esc(x.p.name)}</div>
+    <div style="width:${NAME}px;flex:none;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px">${rankNum(x)}${esc(x.p.name)}${rankTag(x)}</div>
     <div title="Total de encuestas vinculadas" style="width:${TOT}px;flex:none;text-align:right;padding-right:9px"><span style="display:inline-block;min-width:30px;text-align:center;background:#1F3864;color:#fff;border-radius:11px;padding:2px 7px;font-size:11.5px;font-weight:700">${x.prom+x.pas+x.det}</span></div>
     <div style="flex:1;position:relative;height:22px;background:#EEF1F3;border-radius:3px">
       <div style="display:flex;height:100%;border-radius:3px;overflow:hidden">${seg(x.prom,C.p,'Promotores')}${seg(x.pas,C.n,'Neutrales')}${seg(x.det,C.d,'Detractores')}</div>
