@@ -40,7 +40,7 @@ details{white-space:normal}summary{cursor:pointer;color:#176b66}textarea{width:1
 <main>
   <div class="panel">
     <div class="row"><strong>Carga diaria Medallia</strong><input type="file" id="file" accept=".xlsx" multiple><button class="primary" id="import">Subir archivo</button><button id="backup" class="only-admin">Guardar respaldo</button><label class="only-admin">Restaurar <input type="file" id="restore" accept=".json"></label></div>
-    <p class="muted" style="margin:8px 0 0">Cada mañana sube el export de Medallia (Responses export) con las encuestas de <b>ayer</b>; también sirve el acumulado del mes. Las encuestas repetidas se actualizan por ID, no se duplican. No se guardan nombres ni correos de huéspedes.</p>
+    <p class="muted" style="margin:8px 0 0">Cada mañana sube el export de Medallia (Responses export) con las encuestas de <b>ayer</b>; también sirve el acumulado del mes. Las encuestas repetidas se actualizan por ID, no se duplican. Se guardan nombre del huésped, habitación y fechas de estancia (no correos ni teléfonos).</p>
     <div class="loadinfo" id="loadinfo"></div>
     <p id="status" class="muted"></p>
   </div>
@@ -57,7 +57,7 @@ details{white-space:normal}summary{cursor:pointer;color:#176b66}textarea{width:1
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const KEY='xhale-pilot-v1', VERSION=2;
+const KEY='xhale-pilot-v1', VERSION=3;
 
 /* ============ Maestro inicial ============ */
 /* Maestro oficial de mayordomos (lista de Mayordomía, nov 2026). Los ID se conservan para no perder validaciones. */
@@ -182,7 +182,7 @@ async function parse(file){
       output.push({v:VERSION,id:String(Number(id)||id),day,type,post,
         score:post&&Number.isInteger(num(score))&&num(score)>=0&&num(score)<=10?num(score):null,
         room:get(r,'room_number'),property:get(r,'Spirit code')||get(r,'Region Level 4'),
-        checkout:date(get(r,'Checkout date')),rate:get(r,'Rate Plan Code'),
+        checkin:date(get(r,'Checkin date')),checkout:date(get(r,'Checkout date')),guest:String(get(r,'Guest Name')||'').trim(),rate:get(r,'Rate Plan Code'),
         xm:Object.keys(prog).length>0,prog,comments})
     }
   }
@@ -321,6 +321,10 @@ const pill=(s,c)=>`<span class="pill ${c}">${esc(s)}</span>`;
 const cls=r=>r.score===null?'Reseña / sin NPS':r.score>=9?'Promotor':r.score>=7?'Pasivo':'Detractor';
 const color=r=>r.score===null?'grey':r.score>=9?'green':r.score>=7?'yellow':'red';
 const valColor=v=>v==='Positivo'?'green':v==='Negativo'?'red':v==='Mixto'?'yellow':'grey';
+const fd=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
+const nights=r=>r.checkin&&r.checkout?Math.round((Date.parse(r.checkout)-Date.parse(r.checkin))/864e5):null;
+const stay=r=>r.checkin||r.checkout?`${fd(r.checkin)||'—'} → ${fd(r.checkout)||'—'}${nights(r)!==null?` (${nights(r)} n)`:''}`:'';
+const guestCell=r=>`${r.guest?`<b>${esc(r.guest)}</b><br>`:''}${stay(r)?`<small>Estancia: ${stay(r)}</small><br>`:''}`;
 const pname=id=>state.people.find(p=>p.id===id)?.name||id;
 function metric(n,v,c='',s=''){return `<div class="metric"><small>${n}</small><b class="${c}">${v}</b><small>${s}</small></div>`}
 function npsOf(list){const n=list.length;if(!n)return null;return (list.filter(r=>r.score>=9).length-list.filter(r=>r.score<=6).length)/n*100}
@@ -371,14 +375,14 @@ function comments(){const isQ=page==='Por validar';
     if(person!=='all'&&!l.some(x=>x.id===person))return false;
     if(filter!=='all'&&cls(r)!==filter)return false;
     if(sent!=='all'&&!l.some(x=>x.value===sent))return false;
-    return !search||norm(r.room+' '+r.id+' '+r.comments.map(c=>c.text).join(' ')).includes(norm(search))});
+    return !search||norm(r.room+' '+r.id+' '+(r.guest||'')+' '+r.comments.map(c=>c.text).join(' ')).includes(norm(search))});
   const counts=isQ?QUEUE.map(q=>[q,recs().filter(r=>reasons(r).includes(q)).length]):[];
   return `<div class="panel"><h2>${isQ?'Cola de revisión':'Comentarios por colaborador'}</h2>
   ${isQ?`<p class="muted">Ordenada por impacto: primero lo que mueve el NPS de un mayordomo. Las encuestas validadas salen de la cola y la validación se conserva al reimportar.</p><div class="row" style="margin-bottom:10px">${counts.map(([q,n])=>`<button class="${queue===q?'active':''}" onclick="queue=queue==='${q}'?'all':'${q}';render()">${q} <span class="badge" style="background:${n?'#b82e3b':'#9fb1b7'}">${n}</span></button>`).join('')}</div>`:''}
-  <div class="row">${selectPerson()}<select id="filter">${['all','Promotor','Pasivo','Detractor','Reseña / sin NPS'].map(v=>`<option ${v===filter?'selected':''} value="${v}">${v==='all'?'Todas las puntuaciones':v}</option>`).join('')}</select><select id="sent">${['all','Positivo','Negativo','Mixto','Neutral'].map(v=>`<option ${v===sent?'selected':''} value="${v}">${v==='all'?'Todas las valoraciones':v}</option>`).join('')}</select><input id="search" placeholder="Habitación, ID o texto" value="${esc(search)}"><button id="apply">Buscar</button></div>
-  <p>${rs.length} registros</p><div class="scroll"><table><tr><th>Fecha / Hab.</th><th>NPS</th><th>Mayordomo / valoración</th><th>Comentario</th><th>Acción</th></tr>
+  <div class="row">${selectPerson()}<select id="filter">${['all','Promotor','Pasivo','Detractor','Reseña / sin NPS'].map(v=>`<option ${v===filter?'selected':''} value="${v}">${v==='all'?'Todas las puntuaciones':v}</option>`).join('')}</select><select id="sent">${['all','Positivo','Negativo','Mixto','Neutral'].map(v=>`<option ${v===sent?'selected':''} value="${v}">${v==='all'?'Todas las valoraciones':v}</option>`).join('')}</select><input id="search" placeholder="Huésped, habitación, ID o texto" value="${esc(search)}"><button id="apply">Buscar</button></div>
+  <p>${rs.length} registros</p><div class="scroll"><table><tr><th>Huésped / estancia</th><th>NPS</th><th>Mayordomo / valoración</th><th>Comentario</th><th>Acción</th></tr>
   ${rs.slice(0,400).map(r=>{const l=links(r),q=isQ?reasons(r):[],d=dupOf(r);
-    return `<tr><td>${r.day}<br>Hab. ${esc(r.room)||'—'}<br><small>${r.post?'Post-Stay':'Online'}${isXhale(r)?' · '+pill('Xhale','blue'):''}</small></td>
+    return `<tr><td>${guestCell(r)}<small>Respondió ${r.day}</small><br>Hab. ${esc(r.room)||'—'}<br><small>${r.post?'Post-Stay':'Online'}${isXhale(r)?' · '+pill('Xhale','blue'):''}</small></td>
     <td>${pill(r.score??'—',color(r))}<br><small>${cls(r)}</small></td>
     <td>${l.map(x=>`${esc(pname(x.id))} · ${pill(x.value,valColor(x.value))}<br><small>${x.assigned?'<b>Responsable NPS</b> · ':''}${esc(x.confidence||'')}</small>`).join('<br>')||'<span class="muted">Sin identificar</span>'}
       ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}</td>
@@ -386,7 +390,7 @@ function comments(){const isQ=page==='Por validar';
     <td><button class="primary" onclick="edit('${r.id}')">Validar</button><br><br><button onclick="plan('${r.id}')">Seguimiento</button></td></tr>`}).join('')}
   </table></div>${rs.length>400?'<p class="muted">Se muestran 400; usa los filtros para acotar.</p>':''}</div>`}
 function edit(id){const r=state.records[id],l=links(r),hl=t=>{let x=esc(t);for(const p of state.people)for(const re of personRe(p.id))x=x.replace(new RegExp(re.source,'giu'),m=>`<mark>${m}</mark>`);return x};
-  $('dialog').innerHTML=`<h2>Validar encuesta · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'} (${cls(r)})</h2>
+  $('dialog').innerHTML=`<h2>Validar encuesta · ${esc(r.guest||'Huésped sin nombre')} · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'} (${cls(r)})</h2><p class="muted" style="margin-top:-6px">${stay(r)?'Estancia '+stay(r)+' · ':''}Respondió ${r.day} · ID ${esc(r.id)}</p>
   <div class="ctx">${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${hl(c.text)}</p>`).join('')||'Sin comentarios'}</div>
   <p>Marca los colaboradores mencionados y su valoración. Solo un responsable principal puede contar para la meta NPS.</p>
   <div class="scroll"><table><tr><th>Colaborador</th><th>Incluir comentario</th><th>Valoración</th><th>Responsable NPS</th></tr>
@@ -403,7 +407,7 @@ async function savePlan(id){const a={owner:$('owner').value,action:$('action').v
   if(!await cloud(()=>sbPut([{id:'act:'+id,data:a}]),'Plan guardado'))return;state.actions[id]=a;save();$('dialog').close();render()}
 async function pushCfg(msg='Configuración guardada'){return cloud(()=>sbPut([{id:'cfg',data:cfgData()}]),msg)}
 function plan(id){const a=state.actions[id]||{},r=state.records[id];
-  $('dialog').innerHTML=`<h2>Seguimiento · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'}</h2><div class="ctx">${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')}</div>
+  $('dialog').innerHTML=`<h2>Seguimiento · ${esc(r.guest||'Huésped sin nombre')} · Hab. ${esc(r.room)||'—'} · ${r.score??'Reseña'}</h2><p class="muted" style="margin-top:-6px">${stay(r)?'Estancia '+stay(r)+' · ':''}Respondió ${r.day}</p><div class="ctx">${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')}</div>
   <label>Responsable <input id="owner" value="${esc(a.owner||'')}"></label><p>Acción / causa raíz</p><textarea id="action">${esc(a.action||'')}</textarea>
   <p>Fecha compromiso <input id="due" type="date" value="${esc(a.due||'')}"> Estado <select id="ast">${['Pendiente','En proceso','Cerrado'].map(v=>`<option ${a.status===v?'selected':''}>${v}</option>`).join('')}</select></p>
   <button class="primary" onclick="savePlan('${id}')">Guardar</button> <button onclick="$('dialog').close()">Cancelar</button>`;$('dialog').showModal()}
@@ -411,9 +415,9 @@ function plans(){const today=new Date().toISOString().slice(0,10);
   const a=recs().filter(r=>!dupOf(r)&&(state.actions[r.id]||links(r).some(l=>l.level!=='otro puesto'&&(l.value==='Negativo'||l.value==='Mixto'))||(r.post&&r.score!==null&&r.score<=6&&links(r).some(l=>l.assigned))));
   const st=r=>state.actions[r.id]?.status||'Pendiente';
   return `<div class="panel"><h2>Alertas y planes de acción</h2><div class="metrics">${metric('Alertas',a.length)}${metric('Pendientes',a.filter(r=>st(r)==='Pendiente').length,'red')}${metric('En proceso',a.filter(r=>st(r)==='En proceso').length,'yellow')}${metric('Cerradas',a.filter(r=>st(r)==='Cerrado').length,'green')}</div>
-  <div class="scroll"><table><tr><th>Fecha / Hab.</th><th>NPS</th><th>Colaborador</th><th>Comentario</th><th>Responsable</th><th>Acción</th><th>Compromiso</th><th>Estado</th><th></th></tr>
+  <div class="scroll"><table><tr><th>Huésped / estancia</th><th>NPS</th><th>Colaborador</th><th>Comentario</th><th>Responsable</th><th>Acción</th><th>Compromiso</th><th>Estado</th><th></th></tr>
   ${a.map(r=>{const x=state.actions[r.id]||{},late=x.due&&x.due<today&&st(r)!=='Cerrado';const l=links(r).filter(l=>l.level!=='otro puesto');
-  return `<tr><td>${r.day}<br>Hab. ${esc(r.room)||'—'}</td><td>${pill(r.score??'—',color(r))}</td><td>${l.map(l=>esc(pname(l.id))+' '+pill(l.value,valColor(l.value))).join('<br>')}</td><td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).join('<hr>').slice(0,700)}</td><td>${esc(x.owner)}</td><td class="wrap">${esc(x.action)}</td><td>${esc(x.due)}${late?'<br>'+pill('Vencida','red'):''}</td><td>${pill(st(r),st(r)==='Cerrado'?'green':st(r)==='En proceso'?'yellow':'red')}</td><td><button onclick="plan('${r.id}')">Editar</button></td></tr>`}).join('')}
+  return `<tr><td>${guestCell(r)}<small>Respondió ${r.day}</small><br>Hab. ${esc(r.room)||'—'}</td><td>${pill(r.score??'—',color(r))}</td><td>${l.map(l=>esc(pname(l.id))+' '+pill(l.value,valColor(l.value))).join('<br>')}</td><td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).join('<hr>').slice(0,700)}</td><td>${esc(x.owner)}</td><td class="wrap">${esc(x.action)}</td><td>${esc(x.due)}${late?'<br>'+pill('Vencida','red'):''}</td><td>${pill(st(r),st(r)==='Cerrado'?'green':st(r)==='En proceso'?'yellow':'red')}</td><td><button onclick="plan('${r.id}')">Editar</button></td></tr>`}).join('')}
   </table></div></div>`}
 function config(){const un=unknownNames();
   return `<div class="panel"><h2>Maestro de mayordomos</h2><p>Valida nombres y alias (incluye errores de escritura frecuentes de los huéspedes). La meta editada corresponde al mes seleccionado; los demás meses conservan su meta base.</p>
@@ -446,13 +450,13 @@ function addPerson(name){saveConfig(false);state.people.push({id:'M'+Date.now(),
 function saveConfig(refresh=true){for(const p of state.people){if(!$('n'+p.id))continue;p.name=$('n'+p.id).value.trim()||p.name;p.aliases=$('a'+p.id).value.trim()||p.name;state.goals[$('month').value+'|'+p.id]=Math.max(1,Number($('g'+p.id).value)||40);p.active=$('s'+p.id).checked}save();invalidate();if(refresh){pushCfg();render()}}
 const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
 function exportCSV(){const a=rows();download('Xhale_scorecard_'+$('month').value+'.csv',csv([['Mayordomo','Meta','Estado','Promotores','Neutrales','Detractores','Detractores sin validar','NPS','Cumplimiento %','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia %'],...a.map(x=>[x.p.name,x.goal,paceTxt(x),x.prom,x.pas,x.det,x.detAuto,fmt(x.nps),fmt(x.progress),fmt(x.proj),x.pos,x.neg,x.mix,x.online,fmt(x.eff)])]),'text/csv')}
-function detailRows(){const out=[['ID','Fecha','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
-  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
-    for(const x of l)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
+function detailRows(){const out=[['ID','Fecha respuesta','Huésped','Check-in','Check-out','Noches','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
+  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.guest||'',r.checkin||'',r.checkout||'',nights(r)??'',r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
+    for(const x of l)out.push([r.id,r.day,r.guest||'',r.checkin||'',r.checkout||'',nights(r)??'',r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
   return out}
-function exportDetail(){const out=[['ID','Fecha','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
-  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
-    for(const x of l)out.push([r.id,r.day,r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
+function exportDetail(){const out=[['ID','Fecha respuesta','Huésped','Check-in','Check-out','Noches','Tipo','Habitación','NPS','Clasificación','Xhale','Duplicada de','Colaborador','Valoración','Nivel','Responsable NPS','Origen','Evidencia','Pendiente']];
+  for(const r of recs()){const l=links(r),q=reasons(r).join(' / ');if(!l.length)out.push([r.id,r.day,r.guest||'',r.checkin||'',r.checkout||'',nights(r)??'',r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'','','','','','','',q]);
+    for(const x of l)out.push([r.id,r.day,r.guest||'',r.checkin||'',r.checkout||'',nights(r)??'',r.type,r.room,r.score,cls(r),isXhale(r)?'Sí':'No',dupOf(r)||'',pname(x.id),x.value,x.confidence,x.assigned?'Sí':'No',state.edits[r.id]?'Validado':'Automático',x.evidence,q])}
   download('Xhale_detalle_'+$('month').value+'.csv',csv(out),'text/csv')}
 
 /* ============ Reporte de eficiencia (Excel / PDF) ============ */
@@ -532,7 +536,7 @@ function exportXLSX(){const d=effData(),k=d.k,N=v=>({v:r1(v),s:4}),P=v=>({v:r1(v
     [{v:'Universo Xhale (Post-Stay)',s:3},{v:'',s:3}],kv('Encuestas Xhale',k.xh),kv('NPS Xhale',k.npsX),kv('NPS hotel completo',k.npsH),kv('Cobertura de mayordomo %',k.cov,5),kv('Programa: experiencia (0–10)',k.pOverall),kv('Programa: valor por dinero (0–10)',k.pValue),[],
     [{v:'Calidad del dato',s:3},{v:'',s:3}],kv('Encuestas validadas manualmente',k.validated),kv('Pendientes de revisión',k.pend),[],{c:[{v:DISCLAIMER,s:9}],ht:45}];
   const s2=sheetXML(rows2,[38,60],[`A${rows2.length}:B${rows2.length}`]);
-  const det=detailRows();const s3=sheetXML([{c:det[0].map(h=>({v:h,s:3})),ht:28},...det.slice(1).map(r=>r.map((v,i)=>i===13?{v,s:9}:i===4&&v!==null&&v!==''?Number(v):v))],[11,11,15,9,6,15,7,11,12,11,20,10,11,80,26],[],1);
+  const det=detailRows();const s3=sheetXML([{c:det[0].map(h=>({v:h,s:3})),ht:28},...det.slice(1).map(r=>r.map((v,i)=>i===17?{v,s:9}:(i===8||i===5)&&v!==null&&v!==''?Number(v):v))],[11,11,26,11,11,7,15,9,6,15,7,11,12,11,20,10,11,80,26],[],1);
   download(`Xhale_Eficiencia_${$('month').value}.xlsx`,buildXLSX([{name:'Eficiencia',xml:s1},{name:'Resumen',xml:s2},{name:'Detalle encuestas',xml:s3}]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 
 /* --- PDF: reporte con formato corporativo, vía "Guardar como PDF" del navegador --- */
@@ -625,7 +629,7 @@ function render(){
   const pend=role==='admin'?recs().filter(r=>reasons(r).length).length:0;
   $('nav').innerHTML=tabs.map(t=>`<button class="${page===t?'active':''}" onclick="go('${t}')">${t}${t==='Por validar'&&pend?`<span class="badge">${pend}</span>`:''}</button>`).join('');
   const old=Object.values(state.records).some(r=>(r.v||1)<VERSION);
-  $('migr').innerHTML=old?`<div class="notice blue">Hay encuestas importadas con la versión anterior. Vuelve a importar el Excel para activar los indicadores Xhale (las validaciones y planes se conservan).</div>`:'';
+  $('migr').innerHTML=old?`<div class="notice blue">Hay encuestas cargadas con la versión anterior (sin nombre del huésped ni fechas de estancia). Vuelve a subir el export del mes para completarlas; las validaciones y planes se conservan.</div>`:'';
   $('view').innerHTML=(role==='carga'&&page==='Dashboard')?`<div class="panel"><h2>Historial de cargas</h2>${loadTable(10)}</div>`+dashboard():page==='Dashboard'?dashboard():page==='Diario'?daily():page==='Configuración'?config():page==='Planes de acción'?plans():comments();
   for(const id of ['person','filter','sent'])if($(id))$(id).onchange=()=>{person=$('person').value;filter=$('filter').value;sent=$('sent').value;search=$('search').value;render()};
   if($('apply'))$('apply').onclick=()=>{search=$('search').value;render()};
