@@ -385,7 +385,7 @@ function comments(){const isQ=page==='Por validar';
     return `<tr><td>${guestCell(r)}<small>Respondió ${r.day}</small><br>Hab. ${esc(r.room)||'—'}<br><small>${r.post?'Post-Stay':'Online'}${isXhale(r)?' · '+pill('Xhale','blue'):''}</small></td>
     <td>${pill(r.score??'—',color(r))}<br><small>${cls(r)}</small></td>
     <td>${l.map(x=>`${esc(pname(x.id))} · ${pill(x.value,valColor(x.value))}<br><small>${x.assigned?'<b>Responsable NPS</b> · ':''}${esc(x.confidence||'')}</small>`).join('<br>')||'<span class="muted">Sin identificar</span>'}
-      ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}</td>
+      ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}${quickAssignHTML(r,l)}</td>
     <td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).filter(Boolean).join('<hr>').slice(0,2400)||`<span class="muted">${esc(r.comments.map(c=>c.text).join(' · ').slice(0,280))}${r.comments.length?'…':''}</span>`}<details><summary>Ver comentarios completos</summary>${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')||'Sin comentarios'}</details></td>
     <td><button class="primary" onclick="edit('${r.id}')">Validar</button><br><br><button onclick="plan('${r.id}')">Seguimiento</button></td></tr>`}).join('')}
   </table></div>${rs.length>400?'<p class="muted">Se muestran 400; usa los filtros para acotar.</p>':''}</div>`}
@@ -402,6 +402,18 @@ async function commit(id){const a=document.querySelector('input[name=assigned]:c
   const e={at:new Date().toISOString(),by:ROLE_NAME[role],links:state.people.filter(p=>$('inc'+p.id).checked||a===p.id).map(p=>({id:p.id,value:$('val'+p.id).value,assigned:a===p.id}))};
   if(!await cloud(()=>sbPut([{id:'edit:'+id,data:e}]),'Validación guardada'))return;
   state.edits[id]=e;save();$('dialog').close();render()}
+/* Asignación rápida: encuestas Post-Stay con NPS sin mayordomo responsable → se elige el nombre y cuenta en el NPS y la meta */
+function quickAssignHTML(r,l){if(role!=='admin'||!r.post||r.score===null||l.some(x=>x.assigned)||dupOf(r))return '';
+  const act=state.people.filter(p=>p.active);
+  return `<div style="margin-top:8px;padding:8px;background:#f3f7f8;border-radius:7px"><small><b>Asignar mayordomo</b> (cuenta como ${cls(r).toLowerCase()})</small>
+    <div class="row" style="gap:6px;margin-top:4px;flex-wrap:nowrap"><select id="qa${r.id}" style="padding:6px 8px;max-width:170px"><option value="">Elegir…</option>${act.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+    <button class="primary" style="padding:6px 10px" onclick="quickAssign('${r.id}')">Asignar</button></div></div>`}
+async function quickAssign(id){const sel=$('qa'+id)?.value;if(!sel)return alert('Elige el mayordomo.');
+  const r=state.records[id],cur=links(r).filter(x=>x.id!==sel&&x.level!=='otro puesto').map(x=>({id:x.id,value:x.value,assigned:false}));
+  const mine=links(r).find(x=>x.id===sel);
+  const e={at:new Date().toISOString(),by:ROLE_NAME[role],via:'asignación rápida',links:[{id:sel,value:mine?.value||'Neutral',assigned:true},...cur]};
+  if(!await cloud(()=>sbPut([{id:'edit:'+id,data:e}]),`Asignada a ${pname(sel)}`))return;
+  state.edits[id]=e;save();render()}
 async function resetEdit(id){if(!await cloud(()=>sbDel('id=eq.'+encodeURIComponent('edit:'+id)),'Validación eliminada'))return;delete state.edits[id];save();$('dialog').close();render()}
 async function savePlan(id){const a={owner:$('owner').value,action:$('action').value,due:$('due').value,status:$('ast').value,at:new Date().toISOString()};
   if(!await cloud(()=>sbPut([{id:'act:'+id,data:a}]),'Plan guardado'))return;state.actions[id]=a;save();$('dialog').close();render()}
