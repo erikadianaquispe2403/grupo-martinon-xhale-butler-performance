@@ -368,10 +368,20 @@ function daily(){const rs=recs().filter(r=>r.post&&r.score!==null),{days}=cutInf
     return `<td>${a.length?[['green',a.filter(r=>r.score>=9).length],['yellow',a.filter(r=>r.score>=7&&r.score<9).length],['red',a.filter(r=>r.score<7).length]].filter(v=>v[1]).map(v=>pill(v[1],v[0])).join(' '):'—'}</td>`}).join('')}<td>${x.prom}</td></tr>`).join('')}
   </table></div><p class="muted">Por fecha de respuesta. Verde: 9–10 · Amarillo: 7–8 · Rojo: 0–6.</p></div>`}
 function highlight(text,id){let t=esc(text);for(const re of personRe(id)){const r=new RegExp(re.source,'giu');t=t.replace(r,m=>`<mark>${m}</mark>`)}return t}
-function comments(){const isQ=page==='Por validar';
-  const rs=recs().filter(r=>{const l=links(r);
-    if(isQ){const q=reasons(r);if(!q.length)return false;if(queue!=='all'&&!q.includes(queue))return false}
-    else if(!l.length)return false;
+/* Por qué una encuesta cuenta o no para la meta (se muestra al buscar) */
+function countReason(r){const as=links(r).find(x=>x.assigned),m=$('month').value,c=$('cut').value;
+  if(dupOf(r))return['grey','No cuenta: reseña duplicada de '+dupOf(r)];
+  if(!r.post)return['grey','No cuenta: reseña online (no tiene nota NPS)'];
+  if(r.score===null)return['grey','No cuenta: encuesta sin nota de recomendación'];
+  if(!r.day.startsWith(m)||r.day>c)return['yellow',`Fuera del mes/corte seleccionado: respondió ${r.day} y cuenta en ese mes`];
+  if(!as)return['red','No cuenta: no tiene mayordomo responsable. Asígnalo aquí abajo'];
+  return['green',`Cuenta para ${pname(as.id)} como ${cls(r).toLowerCase()}${state.edits[r.id]?' (validado)':' (automático)'}`]}
+function comments(){const isQ=page==='Por validar',all=!!search;
+  /* con búsqueda: todas las encuestas guardadas, de cualquier mes y aunque no mencionen a nadie */
+  const base=all?Object.values(state.records).sort((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id)):recs();
+  const rs=base.filter(r=>{const l=links(r);
+    if(!all){if(isQ){const q=reasons(r);if(!q.length)return false;if(queue!=='all'&&!q.includes(queue))return false}
+    else if(!l.length)return false}
     if(person!=='all'&&!l.some(x=>x.id===person))return false;
     if(filter!=='all'&&cls(r)!==filter)return false;
     if(sent!=='all'&&!l.some(x=>x.value===sent))return false;
@@ -380,12 +390,12 @@ function comments(){const isQ=page==='Por validar';
   return `<div class="panel"><h2>${isQ?'Cola de revisión':'Comentarios por colaborador'}</h2>
   ${isQ?`<p class="muted">Ordenada por impacto: primero lo que mueve el NPS de un mayordomo. Las encuestas validadas salen de la cola y la validación se conserva al reimportar.</p><div class="row" style="margin-bottom:10px">${counts.map(([q,n])=>`<button class="${queue===q?'active':''}" onclick="queue=queue==='${q}'?'all':'${q}';render()">${q} <span class="badge" style="background:${n?'#b82e3b':'#9fb1b7'}">${n}</span></button>`).join('')}</div>`:''}
   <div class="row">${selectPerson()}<select id="filter">${['all','Promotor','Pasivo','Detractor','Reseña / sin NPS'].map(v=>`<option ${v===filter?'selected':''} value="${v}">${v==='all'?'Todas las puntuaciones':v}</option>`).join('')}</select><select id="sent">${['all','Positivo','Negativo','Mixto','Neutral'].map(v=>`<option ${v===sent?'selected':''} value="${v}">${v==='all'?'Todas las valoraciones':v}</option>`).join('')}</select><input id="search" placeholder="Huésped, habitación, ID o texto" value="${esc(search)}"><button id="apply">Buscar</button></div>
-  <p>${rs.length} registros</p><div class="scroll"><table><tr><th>Huésped / estancia</th><th>NPS</th><th>Mayordomo / valoración</th><th>Comentario</th><th>Acción</th></tr>
+  <p>${rs.length} registros${all?` · <b>búsqueda en todas las encuestas guardadas</b> (cualquier mes, mencionen o no a un mayordomo) <button class="link" onclick="search='';render()">Quitar búsqueda</button>`:''}</p><div class="scroll"><table><tr><th>Huésped / estancia</th><th>NPS</th><th>Mayordomo / valoración</th><th>Comentario</th><th>Acción</th></tr>
   ${rs.slice(0,400).map(r=>{const l=links(r),q=isQ?reasons(r):[],d=dupOf(r);
     return `<tr><td>${guestCell(r)}<small>Respondió ${r.day}</small><br>Hab. ${esc(r.room)||'—'}<br><small>${r.post?'Post-Stay':'Online'}${isXhale(r)?' · '+pill('Xhale','blue'):''}</small></td>
     <td>${pill(r.score??'—',color(r))}<br><small>${cls(r)}</small></td>
     <td>${l.map(x=>`${esc(pname(x.id))} · ${pill(x.value,valColor(x.value))}<br><small>${x.assigned?'<b>Responsable NPS</b> · ':''}${esc(x.confidence||'')}</small>`).join('<br>')||'<span class="muted">Sin identificar</span>'}
-      ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}${quickAssignHTML(r,l)}</td>
+      ${q.map(v=>'<br>'+pill(v,v.startsWith('Detractor')?'red':'yellow')).join('')}${d?'<br>'+pill('Duplicada de '+d,'grey'):''}${all?(()=>{const [c,t]=countReason(r);return `<div style="margin-top:6px">${pill(t,c)}</div>`})():''}${quickAssignHTML(r,l)}</td>
     <td class="wrap">${l.map(x=>highlight(x.evidence,x.id)).filter(Boolean).join('<hr>').slice(0,2400)||`<span class="muted">${esc(r.comments.map(c=>c.text).join(' · ').slice(0,280))}${r.comments.length?'…':''}</span>`}<details><summary>Ver comentarios completos</summary>${r.comments.map(c=>`<p><small>${esc(c.field)}</small><br>${esc(c.text)}</p>`).join('')||'Sin comentarios'}</details></td>
     <td><button class="primary" onclick="edit('${r.id}')">Validar</button><br><br><button onclick="plan('${r.id}')">Seguimiento</button></td></tr>`}).join('')}
   </table></div>${rs.length>400?'<p class="muted">Se muestran 400; usa los filtros para acotar.</p>':''}</div>`}
