@@ -328,6 +328,13 @@ const guestCell=r=>`${r.guest?`<b>${esc(r.guest)}</b><br>`:''}${stay(r)?`<small>
 const pname=id=>state.people.find(p=>p.id===id)?.name||id;
 function metric(n,v,c='',s=''){return `<div class="metric"><small>${n}</small><b class="${c}">${v}</b><small>${s}</small></div>`}
 function npsOf(list){const n=list.length;if(!n)return null;return (list.filter(r=>r.score>=9).length-list.filter(r=>r.score<=6).length)/n*100}
+/* NPS del club igual que Medallia "Club Experience": % 9–10 menos % 0–6 de cada atributo del programa, sobre quienes lo respondieron */
+const CLUB=[['overall','Overall Experience'],['amen','Upgraded Amenities'],['excl','Exclusiveness'],['value','Value for money']];
+function clubNet(list,k){const v=list.filter(r=>r.post).map(r=>r.prog?.[k]).filter(x=>x!=null),n=v.length;if(!n)return{n:0,net:null,lo:0,mid:0,hi:0};
+  const lo=v.filter(x=>x<=6).length/n*100,hi=v.filter(x=>x>=9).length/n*100;return{n,net:hi-lo,lo,mid:100-lo-hi,hi}}
+function clubHTML(list){const rows=CLUB.map(([k,l])=>[l,clubNet(list,k)]);
+  return `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;padding:6px">Atributo del club</th><th style="padding:6px;width:44%">Insatisfecho → Satisfecho</th><th style="padding:6px">Neto</th><th style="padding:6px">0–6</th><th style="padding:6px">7–8</th><th style="padding:6px">9–10</th><th style="padding:6px">Resp.</th></tr>
+  ${rows.map(([l,c])=>`<tr><td style="padding:7px 6px;border-bottom:1px solid #e6ecee">${l}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee">${c.n?`<div style="display:flex;height:12px;border-radius:6px;overflow:hidden"><i style="width:${c.lo}%;background:#D2414F"></i><i style="width:${c.mid}%;background:#E3B33C"></i><i style="width:${c.hi}%;background:#2E9E6A"></i></div>`:'—'}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee;text-align:center;font-weight:800">${fmt(c.net)}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee;text-align:center">${fmt(c.n?c.lo:null)}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee;text-align:center">${fmt(c.n?c.mid:null)}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee;text-align:center">${fmt(c.n?c.hi:null)}</td><td style="padding:7px 6px;border-bottom:1px solid #e6ecee;text-align:center">${c.n}</td></tr>`).join('')}</table>`}
 function avg(list,k){const v=list.map(r=>r.prog?.[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
 function pace(x){const t=paceTxt(x);return pill(t,t==='Meta cumplida'||t==='Llega a la meta'?'green':t==='En riesgo'?'yellow':t==='No llega'?'red':'grey')}
 function selectPerson(){return `<select id="person"><option value="all">Todos los mayordomos</option>${state.people.map(p=>`<option value="${p.id}" ${person===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`}
@@ -347,12 +354,12 @@ function dashboard(){
   <div class="panel"><div class="row"><h2>Universo Xhale (Post-Stay)</h2></div>
   <div class="metrics">
     ${metric('Encuestas Xhale',xh.length,'',`${rs.filter(r=>r.post&&r.xm).length} con módulo del programa · ${post.length} Post-Stay del hotel`)}
-    ${metric('NPS Xhale',fmt(npsOf(xh)),'',`Hotel completo: ${fmt(npsOf(post))}`)}
+    ${metric('NPS Xhale (Medallia)',fmt(clubNet(rs,'overall').net),'',`Overall Experience del club · ${clubNet(rs,'overall').n} respuestas · Recomendación del hotel: Xhale ${fmt(npsOf(xh))} / hotel ${fmt(npsOf(post))}`)}
     ${metric('Cobertura de mayordomo',xh.length?fmt(xhAs.length/xh.length*100)+'%':'—','',`${xhAs.length} con mayordomo vinculado · ${xh.length-xhAs.length} sin identificar`)}
-    ${metric('Programa: experiencia',fmt(avg(xh,'overall')),'','Promedio 0–10')}
-    ${metric('Programa: valor por dinero',fmt(avg(xh,'value')),'',`Amenidades ${fmt(avg(xh,'amen'))} · Exclusividad ${fmt(avg(xh,'excl'))}`)}
-    ${metric('Reseñas online',rs.filter(r=>!r.post).length-dups,'',dups+' duplicadas excluidas')}
+    ${metric('Value for money (neto)',fmt(clubNet(rs,'value').net),'',`Exclusiveness ${fmt(clubNet(rs,'excl').net)} · Amenities ${fmt(clubNet(rs,'amen').net)}`)}
+        ${metric('Reseñas online',rs.filter(r=>!r.post).length-dups,'',dups+' duplicadas excluidas')}
   </div><p class="muted">Encuesta Xhale = respondió el módulo del programa (Overall Experience / Value for money), menciona Xhale o tiene un mayordomo vinculado. La cobertura indica qué parte del universo Xhale ya se puede atribuir; mientras no haya asignaciones PMS es la principal limitación del piloto.</p></div>
+  <div class="panel"><h2>Club Experience Xhale</h2><p class="muted" style="margin-top:-6px">Mismo cálculo que Medallia: % de 9–10 menos % de 0–6, por fecha de respuesta del mes hasta el corte.</p>${clubHTML(rs)}</div>
   <div class="panel"><h2>Cumplimiento de meta por mayordomo</h2>${chartHTML(a)}</div>
   <div class="panel"><div class="row"><h2>Scorecard mensual</h2><button class="only-admin primary" onclick="exportXLSX()">⬇ Reporte eficiencia Excel</button><button class="only-admin primary" onclick="exportPDF()">⬇ Reporte eficiencia PDF</button><button class="only-admin primary" onclick="exportPNG()">⬇ Reporte eficiencia imagen</button><button class="only-admin" onclick="exportCSV()">CSV scorecard</button><button class="only-admin" onclick="exportDetail()">CSV detalle</button></div>
   <div class="scroll"><table><thead><tr>${['#','Mayordomo','Meta','Estado','Encuestas','Promotores','Neutrales','Detractores','NPS','Avance','Faltan','Proyección','Positivos','Negativos','Mixtos','Reseñas online','Eficiencia','Sin validar'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
@@ -497,7 +504,7 @@ function effData(){
   return{a,period:`${MONTHS[m-1]} ${y}`,cut:$('cut').value,days,elapsed,generated:new Date().toLocaleString('es'),
     k:{goal:sum('goal'),atCut:sum('atCut'),prom:sum('prom'),pas:sum('pas'),det:sum('det'),detAuto:sum('detAuto'),n,
        nps:n?(sum('prom')-sum('det'))/n*100:null,prog:sum('goal')?sum('prom')/sum('goal')*100:0,
-       xh:xh.length,npsX:npsOf(xh),npsH:npsOf(post),cov:xh.length?xhAs.length/xh.length*100:null,
+       xh:xh.length,npsX:clubNet(rs,'overall').net,nClub:clubNet(rs,'overall').n,npsXrec:npsOf(xh),club:CLUB.map(([c,l])=>[l,clubNet(rs,c)]),npsH:npsOf(post),cov:xh.length?xhAs.length/xh.length*100:null,
        pOverall:avg(xh,'overall'),pValue:avg(xh,'value'),pend:rs.filter(r=>reasons(r).length).length,
        validated:rs.filter(r=>state.edits[r.id]).length}}}
 /* Estado frente a la meta fija del mes (40): según promotores logrados y proyección al cierre */
@@ -561,7 +568,7 @@ function exportXLSX(){const d=effData(),k=d.k,N=v=>({v:r1(v),s:4}),P=v=>({v:r1(v
   const kv=(l,v,s=0)=>[{v:l,s:12},typeof v==='number'?{v:r1(v),s:s||4}:v];
   const rows2=[[{v:'Resumen del periodo',s:1}],[{v:`${d.period} · corte ${d.cut}`,s:2}],[],
     [{v:'Mayordomos',s:3},{v:'',s:3}],kv('Meta mensual de promotores',k.goal),kv('Promotores vinculados',k.prom),kv('Cumplimiento de meta %',k.prog,5),kv('Neutrales',k.pas),kv('Detractores',k.det),kv('Detractores sin validar',k.detAuto),kv('NPS mayordomos',k.nps),kv('Encuestas vinculadas',k.n),[],
-    [{v:'Universo Xhale (Post-Stay)',s:3},{v:'',s:3}],kv('Encuestas Xhale',k.xh),kv('NPS Xhale',k.npsX),kv('NPS hotel completo',k.npsH),kv('Cobertura de mayordomo %',k.cov,5),kv('Programa: experiencia (0–10)',k.pOverall),kv('Programa: valor por dinero (0–10)',k.pValue),[],
+    [{v:'Universo Xhale (Post-Stay)',s:3},{v:'',s:3}],kv('Encuestas Xhale',k.xh),kv('NPS Xhale (Medallia, Overall Experience club)',k.npsX),kv('Respuestas del club',k.nClub),...k.club.slice(1).map(([l,c])=>kv(l+' (neto)',c.net)),kv('Recomendación del hotel · huéspedes Xhale',k.npsXrec),kv('Recomendación del hotel · hotel completo',k.npsH),kv('Cobertura de mayordomo %',k.cov,5),[],
     [{v:'Calidad del dato',s:3},{v:'',s:3}],kv('Encuestas validadas manualmente',k.validated),kv('Pendientes de revisión',k.pend),[],{c:[{v:DISCLAIMER,s:9}],ht:45}];
   const s2=sheetXML(rows2,[38,60],[`A${rows2.length}:B${rows2.length}`]);
   const det=detailRows();const s3=sheetXML([{c:det[0].map(h=>({v:h,s:3})),ht:28},...det.slice(1).map(r=>r.map((v,i)=>i===17?{v,s:9}:(i===8||i===5)&&v!==null&&v!==''?Number(v):v))],[11,11,26,11,11,7,15,9,6,15,7,11,12,11,20,10,11,80,26],[],1);
@@ -584,7 +591,9 @@ function reportHTML(){const d=effData(),k=d.k,f=v=>fmt(v),pc=x=>{const t=paceTxt
   .next{color:#b82e3b;font-weight:700}@media print{.brk{break-before:page;margin-top:0}}
   </style><body>
   <div class="top"><div><h1>XHALE · Reporte de eficiencia de mayordomos</h1><div class="sub">BREPC — Breathless Punta Cana · ${esc(d.period)}</div></div><div class="meta">Corte: ${esc(d.cut)} (${d.elapsed}/${d.days} días)<br>Generado: ${esc(d.generated)}<br>Grupo Martinón · Implementación y Procesos</div></div>
-  <div class="kpis">${kpi('Promotores / meta',`${k.prom} / ${k.goal}`,`${f(k.prog)}% · meta fija 40 por mayordomo`)}${kpi('NPS mayordomos',f(k.nps),`${k.n} encuestas vinculadas`)}${kpi('Detractores',k.det,k.detAuto?`${k.detAuto} sin validar`:'validados')}${kpi('NPS Xhale',f(k.npsX),`Hotel completo: ${f(k.npsH)}`)}${kpi('Cobertura mayordomo',k.cov===null?'—':f(k.cov)+'%',`${k.xh} encuestas Xhale`)}${kpi('Programa Xhale',f(k.pOverall),`Valor por dinero: ${f(k.pValue)}`)}</div>
+  <div class="kpis">${kpi('Promotores / meta',`${k.prom} / ${k.goal}`,`${f(k.prog)}% · meta fija 40 por mayordomo`)}${kpi('NPS mayordomos',f(k.nps),`${k.n} encuestas vinculadas`)}${kpi('Detractores',k.det,k.detAuto?`${k.detAuto} sin validar`:'validados')}${kpi('NPS Xhale (Medallia)',f(k.npsX),`Overall Experience club · ${k.nClub} resp.`)}${kpi('Cobertura mayordomo',k.cov===null?'—':f(k.cov)+'%',`${k.xh} encuestas Xhale`)}${kpi('Value for money',f(k.club[3][1].net),`Neto club · Exclusiveness ${f(k.club[2][1].net)}`)}</div>
+  <h2>Club Experience Xhale <span style="font:400 8.5pt Calibri,sans-serif;color:#5d6b74">(cálculo Medallia: % 9–10 − % 0–6)</span></h2>
+  <div style="background:#fff;border:1px solid #e1e4e6;border-radius:6px;padding:6px 10px">${clubHTML(recs())}</div>
   <h2>Cumplimiento de meta y composición de encuestas</h2>
   <div style="background:#fff;border:1px solid #e1e4e6;border-radius:6px;padding:12px 14px 8px">${chartHTML(d.a)}</div>
   <h2 class="brk">Ranking de eficiencia</h2>
